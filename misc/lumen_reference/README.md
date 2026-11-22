@@ -1,5 +1,7 @@
 # UE 5.8.4 Lumen 参考编辑器
 
+六组双引擎场景、相机轨迹、UE 软硬件参考缓冲和 Godot Vulkan 对照已在本机采集。[阶段 1 复现说明](Phase1/README.md) · [阶段 1 实测结果](Phase1/RESULTS.md)
+
 `LumenReference.uproject` 是 Windows D3D12 SM6 对照项目。主项目的[完整实施方案](../../LUMEN_IMPLEMENTATION_PLAN.md)以 Godot Windows Vulkan 为交付端。参考项目只显式启用 `HairStrands`，保留硬件光追和软件距离场所需资源，两种模式分别运行。
 
 ## 本机阶段 0

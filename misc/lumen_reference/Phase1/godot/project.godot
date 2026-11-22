@@ -1,0 +1,16 @@
+config_version=5
+
+[application]
+config/name="Lumen reference baseline"
+run/main_scene="res://capture.tscn"
+
+[display]
+window/size/viewport_width=384
+window/size/viewport_height=216
+window/vsync/vsync_mode=0
+
+[rendering]
+renderer/rendering_method="forward_plus"
+rendering_device/driver.windows="vulkan"
+lights_and_shadows/use_physical_light_units=true
+global_illumination/gi/use_half_resolution=false

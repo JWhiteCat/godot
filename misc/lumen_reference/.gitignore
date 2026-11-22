@@ -1,6 +1,7 @@
 /.vs/
 /Binaries/
 /DerivedDataCache/
+/Content/Phase1Generated/
 /Intermediate/
 /Saved/
 *.sln

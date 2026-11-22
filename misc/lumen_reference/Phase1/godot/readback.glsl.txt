@@ -1,0 +1,35 @@
+#version 450
+layout(local_size_x=8, local_size_y=8) in;
+layout(set=0, binding=0) uniform sampler2D scene_color;
+layout(set=0, binding=1) uniform sampler2D specular;
+layout(set=0, binding=2) uniform sampler2D depth;
+layout(set=0, binding=3) uniform sampler2D normal_roughness;
+layout(set=0, binding=4) uniform sampler2D gi_ambient;
+layout(set=0, binding=5) uniform sampler2D gi_reflection;
+layout(set=0, binding=6, std430) writeonly buffer Output { vec4 pixels[]; };
+layout(push_constant, std430) uniform Params {
+    vec4 world_x;
+    vec4 world_y;
+    vec4 world_z;
+    // near, far, number of output layers
+    vec4 clip;
+} p;
+
+void main() {
+    ivec2 xy = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 size = textureSize(scene_color, 0);
+    if (any(greaterThanEqual(xy, size))) { return; }
+    int i = xy.y * size.x + xy.x;
+    int stride = size.x * size.y;
+    pixels[i] = texelFetch(scene_color, xy, 0);
+    if (p.clip.z < 2.0) { return; }
+    pixels[i + stride] = texelFetch(specular, xy, 0);
+    if (p.clip.z < 3.0) { return; }
+    float d = texelFetch(depth, xy, 0).r;
+    vec3 n = texelFetch(normal_roughness, xy, 0).xyz * 2.0 - 1.0;
+    mat3 world_from_view = mat3(p.world_x.xyz, p.world_y.xyz, p.world_z.xyz);
+    float z_metres = p.clip.x * p.clip.y / (p.clip.x + d * (p.clip.y - p.clip.x));
+    pixels[i + 2 * stride] = d > 0.0 ? vec4(normalize(world_from_view * n), z_metres) : vec4(0.0);
+    pixels[i + 3 * stride] = d > 0.0 ? texelFetch(gi_ambient, xy, 0) : vec4(0.0);
+    pixels[i + 4 * stride] = d > 0.0 ? texelFetch(gi_reflection, xy, 0) : vec4(0.0);
+}
