@@ -1,0 +1,525 @@
+{
+  "scope": "HairStrands descriptor graph; Win64 Development Editor; static, no build",
+  "engine_commit": "f97cae4acf019789ed431e0ac28d47e15422784c",
+  "engine_version": {
+    "MajorVersion": 5,
+    "MinorVersion": 8,
+    "PatchVersion": 4,
+    "Changelist": 0,
+    "CompatibleChangelist": 55116800,
+    "IsLicenseeVersion": 0,
+    "IsPromotedBuild": 0,
+    "BranchName": "UE5"
+  },
+  "required_including_root": [
+    "AudioCapture",
+    "BaseCharacterFXEditor",
+    "ChaosCaching",
+    "ComputeFramework",
+    "ContentBrowserFileDataSource",
+    "ControlRig",
+    "Dataflow",
+    "DeformerGraph",
+    "EditorDataStorage",
+    "EditorDataStorageFeatures",
+    "EditorScriptingUtilities",
+    "EngineAssetDefinitions",
+    "GameplayInsights",
+    "GeometryCache",
+    "GeometryFlow",
+    "GeometryProcessing",
+    "GeometryScripting",
+    "HairStrands",
+    "LevelSequenceEditor",
+    "MeshLODToolset",
+    "MeshModelingToolset",
+    "MeshModelingToolsetExp",
+    "ModelingToolsEditorMode",
+    "NamingTokens",
+    "Niagara",
+    "PlanarCut",
+    "ProceduralMeshComponent",
+    "PropertyAccessEditor",
+    "ProxyLODPlugin",
+    "PythonScriptPlugin",
+    "RigVM",
+    "Scribble",
+    "SequencerScripting",
+    "SkeletalMeshModelingTools",
+    "StylusInput",
+    "Takes",
+    "ToolPresets",
+    "TweeningUtils"
+  ],
+  "optional_only": [],
+  "descriptors": {
+    "AudioCapture": {
+      "source": "Engine/Plugins/Runtime/AudioCapture/AudioCapture.uplugin",
+      "references": []
+    },
+    "BaseCharacterFXEditor": {
+      "source": "Engine/Plugins/Experimental/CharacterFXEditor/BaseCharacterFXEditor/BaseCharacterFXEditor.uplugin",
+      "references": [
+        {
+          "Name": "GeometryProcessing",
+          "Enabled": true
+        },
+        {
+          "Name": "MeshModelingToolset",
+          "Enabled": true
+        }
+      ]
+    },
+    "ChaosCaching": {
+      "source": "Engine/Plugins/Experimental/ChaosCaching/ChaosCaching.uplugin",
+      "references": [
+        {
+          "Name": "Takes",
+          "Enabled": true
+        }
+      ]
+    },
+    "ComputeFramework": {
+      "source": "Engine/Plugins/Runtime/ComputeFramework/ComputeFramework.uplugin",
+      "references": []
+    },
+    "ContentBrowserFileDataSource": {
+      "source": "Engine/Plugins/Editor/ContentBrowser/ContentBrowserFileDataSource/ContentBrowserFileDataSource.uplugin",
+      "references": []
+    },
+    "ControlRig": {
+      "source": "Engine/Plugins/Animation/ControlRig/ControlRig.uplugin",
+      "references": [
+        {
+          "Name": "RigVM",
+          "Enabled": true
+        },
+        {
+          "Name": "LevelSequenceEditor",
+          "Enabled": true
+        },
+        {
+          "Name": "PropertyAccessEditor",
+          "Enabled": true
+        },
+        {
+          "Name": "SequencerScripting",
+          "Enabled": true
+        },
+        {
+          "Name": "TweeningUtils",
+          "Enabled": true
+        }
+      ]
+    },
+    "Dataflow": {
+      "source": "Engine/Plugins/Dataflow/Dataflow.uplugin",
+      "references": [
+        {
+          "Name": "BaseCharacterFXEditor",
+          "Enabled": true,
+          "TargetAllowList": [
+            "Editor"
+          ]
+        },
+        {
+          "Name": "ProceduralMeshComponent",
+          "Enabled": true
+        },
+        {
+          "Name": "GeometryProcessing",
+          "Enabled": true
+        },
+        {
+          "Name": "MeshModelingToolsetExp",
+          "Enabled": true,
+          "TargetAllowList": [
+            "Editor"
+          ]
+        },
+        {
+          "Name": "ModelingToolsEditorMode",
+          "Enabled": true,
+          "TargetAllowList": [
+            "Editor"
+          ]
+        },
+        {
+          "Name": "ChaosCaching",
+          "Enabled": true
+        },
+        {
+          "Name": "GeometryCache",
+          "Enabled": true
+        },
+        {
+          "Name": "EditorDataStorage",
+          "Enabled": true
+        },
+        {
+          "Name": "EditorDataStorageFeatures",
+          "Enabled": true
+        },
+        {
+          "Name": "MeshModelingToolset",
+          "Enabled": true
+        },
+        {
+          "Name": "SkeletalMeshModelingTools",
+          "Enabled": true,
+          "TargetAllowList": [
+            "Editor"
+          ]
+        }
+      ]
+    },
+    "DeformerGraph": {
+      "source": "Engine/Plugins/Animation/DeformerGraph/DeformerGraph.uplugin",
+      "references": [
+        {
+          "Name": "ComputeFramework",
+          "Enabled": true
+        },
+        {
+          "Name": "ControlRig",
+          "Enabled": true
+        }
+      ]
+    },
+    "EditorDataStorage": {
+      "source": "Engine/Plugins/Experimental/EditorDataStorage/EditorDataStorage.uplugin",
+      "references": []
+    },
+    "EditorDataStorageFeatures": {
+      "source": "Engine/Plugins/Experimental/EditorDataStorageFeatures/EditorDataStorageFeatures.uplugin",
+      "references": []
+    },
+    "EditorScriptingUtilities": {
+      "source": "Engine/Plugins/Editor/EditorScriptingUtilities/EditorScriptingUtilities.uplugin",
+      "references": []
+    },
+    "EngineAssetDefinitions": {
+      "source": "Engine/Plugins/Editor/EngineAssetDefinitions/EngineAssetDefinitions.uplugin",
+      "references": []
+    },
+    "GameplayInsights": {
+      "source": "Engine/Plugins/Animation/GameplayInsights/GameplayInsights.uplugin",
+      "references": []
+    },
+    "GeometryCache": {
+      "source": "Engine/Plugins/Runtime/GeometryCache/GeometryCache.uplugin",
+      "references": [
+        {
+          "Name": "Niagara",
+          "Enabled": true
+        }
+      ]
+    },
+    "GeometryFlow": {
+      "source": "Engine/Plugins/Experimental/GeometryFlow/GeometryFlow.uplugin",
+      "references": [
+        {
+          "Name": "GeometryProcessing",
+          "Enabled": true
+        },
+        {
+          "Name": "MeshModelingToolsetExp",
+          "Enabled": true
+        }
+      ]
+    },
+    "GeometryProcessing": {
+      "source": "Engine/Plugins/Runtime/GeometryProcessing/GeometryProcessing.uplugin",
+      "references": []
+    },
+    "GeometryScripting": {
+      "source": "Engine/Plugins/Runtime/GeometryScripting/GeometryScripting.uplugin",
+      "references": [
+        {
+          "Name": "GeometryProcessing",
+          "Enabled": true
+        },
+        {
+          "Name": "MeshModelingToolset",
+          "Enabled": true
+        },
+        {
+          "Name": "PlanarCut",
+          "Enabled": true
+        }
+      ]
+    },
+    "HairStrands": {
+      "source": "Engine/Plugins/Runtime/HairStrands/HairStrands.uplugin",
+      "references": [
+        {
+          "Name": "Niagara",
+          "Enabled": true
+        },
+        {
+          "Name": "GeometryCache",
+          "Enabled": true
+        },
+        {
+          "Name": "DeformerGraph",
+          "Enabled": true
+        },
+        {
+          "Name": "Dataflow",
+          "Enabled": true
+        },
+        {
+          "Name": "ComputeFramework",
+          "Enabled": true
+        }
+      ]
+    },
+    "LevelSequenceEditor": {
+      "source": "Engine/Plugins/MovieScene/LevelSequenceEditor/LevelSequenceEditor.uplugin",
+      "references": [
+        {
+          "Name": "SequencerScripting",
+          "Enabled": true
+        }
+      ]
+    },
+    "MeshLODToolset": {
+      "source": "Engine/Plugins/Editor/MeshLODToolset/MeshLODToolset.uplugin",
+      "references": [
+        {
+          "Name": "GeometryProcessing",
+          "Enabled": true
+        },
+        {
+          "Name": "GeometryFlow",
+          "Enabled": true
+        },
+        {
+          "Name": "MeshModelingToolsetExp",
+          "Enabled": true,
+          "TargetAllowList": [
+            "Editor"
+          ]
+        },
+        {
+          "Name": "EditorScriptingUtilities",
+          "Enabled": true
+        }
+      ]
+    },
+    "MeshModelingToolset": {
+      "source": "Engine/Plugins/Runtime/MeshModelingToolset/MeshModelingToolset.uplugin",
+      "references": [
+        {
+          "Name": "GeometryProcessing",
+          "Enabled": true
+        },
+        {
+          "Name": "ProxyLODPlugin",
+          "Enabled": true
+        },
+        {
+          "Name": "PlanarCut",
+          "Enabled": true
+        },
+        {
+          "Name": "GeometryCache",
+          "Enabled": true
+        }
+      ]
+    },
+    "MeshModelingToolsetExp": {
+      "source": "Engine/Plugins/Experimental/MeshModelingToolsetExp/MeshModelingToolsetExp.uplugin",
+      "references": [
+        {
+          "Name": "MeshModelingToolset",
+          "Enabled": true
+        },
+        {
+          "Name": "GeometryProcessing",
+          "Enabled": true
+        },
+        {
+          "Name": "ProxyLODPlugin",
+          "Enabled": true
+        }
+      ]
+    },
+    "ModelingToolsEditorMode": {
+      "source": "Engine/Plugins/Editor/ModelingToolsEditorMode/ModelingToolsEditorMode.uplugin",
+      "references": [
+        {
+          "Name": "MeshModelingToolset",
+          "Enabled": true,
+          "TargetAllowList": [
+            "Editor"
+          ]
+        },
+        {
+          "Name": "MeshModelingToolsetExp",
+          "Enabled": true,
+          "TargetAllowList": [
+            "Editor"
+          ]
+        },
+        {
+          "Name": "MeshLODToolset",
+          "Enabled": true,
+          "TargetAllowList": [
+            "Editor"
+          ]
+        },
+        {
+          "Name": "ToolPresets",
+          "Enabled": true,
+          "TargetAllowList": [
+            "Editor"
+          ]
+        },
+        {
+          "Name": "StylusInput",
+          "Enabled": true,
+          "TargetAllowList": [
+            "Editor"
+          ]
+        }
+      ]
+    },
+    "NamingTokens": {
+      "source": "Engine/Plugins/Developer/NamingTokens/NamingTokens.uplugin",
+      "references": [
+        {
+          "Name": "EngineAssetDefinitions",
+          "Enabled": true
+        }
+      ]
+    },
+    "Niagara": {
+      "source": "Engine/Plugins/FX/Niagara/Niagara.uplugin",
+      "references": [
+        {
+          "Name": "PythonScriptPlugin",
+          "Enabled": true
+        }
+      ]
+    },
+    "PlanarCut": {
+      "source": "Engine/Plugins/Experimental/PlanarCutPlugin/PlanarCut.uplugin",
+      "references": [
+        {
+          "Name": "GeometryProcessing",
+          "Enabled": true
+        }
+      ]
+    },
+    "ProceduralMeshComponent": {
+      "source": "Engine/Plugins/Runtime/ProceduralMeshComponent/ProceduralMeshComponent.uplugin",
+      "references": []
+    },
+    "PropertyAccessEditor": {
+      "source": "Engine/Plugins/Runtime/PropertyAccess/PropertyAccessEditor.uplugin",
+      "references": []
+    },
+    "ProxyLODPlugin": {
+      "source": "Engine/Plugins/Editor/ProxyLODPlugin/ProxyLODPlugin.uplugin",
+      "references": []
+    },
+    "PythonScriptPlugin": {
+      "source": "Engine/Plugins/Experimental/PythonScriptPlugin/PythonScriptPlugin.uplugin",
+      "references": [
+        {
+          "Name": "ContentBrowserFileDataSource",
+          "Enabled": true,
+          "ProgramAllowList": [
+            "LiveLinkHub"
+          ],
+          "TargetAllowList": [
+            "Editor",
+            "Program"
+          ]
+        }
+      ]
+    },
+    "RigVM": {
+      "source": "Engine/Plugins/Runtime/RigVM/RigVM.uplugin",
+      "references": [
+        {
+          "Name": "GameplayInsights",
+          "Enabled": true
+        },
+        {
+          "Name": "Scribble",
+          "Enabled": true
+        },
+        {
+          "Name": "PythonScriptPlugin",
+          "Enabled": true,
+          "TargetAllowList": [
+            "Editor"
+          ]
+        }
+      ]
+    },
+    "Scribble": {
+      "source": "Engine/Plugins/Experimental/Animation/Scribble/Scribble.uplugin",
+      "references": []
+    },
+    "SequencerScripting": {
+      "source": "Engine/Plugins/MovieScene/SequencerScripting/SequencerScripting.uplugin",
+      "references": [
+        {
+          "Name": "PythonScriptPlugin",
+          "Enabled": true
+        }
+      ]
+    },
+    "SkeletalMeshModelingTools": {
+      "source": "Engine/Plugins/Animation/SkeletalMeshModelingTools/SkeletalMeshModelingTools.uplugin",
+      "references": [
+        {
+          "Name": "ModelingToolsEditorMode",
+          "Enabled": true,
+          "TargetAllowList": [
+            "Editor"
+          ]
+        },
+        {
+          "Name": "GeometryScripting",
+          "Enabled": true,
+          "TargetAllowList": [
+            "Editor"
+          ]
+        }
+      ]
+    },
+    "StylusInput": {
+      "source": "Engine/Plugins/Editor/StylusInput/StylusInput.uplugin",
+      "references": []
+    },
+    "Takes": {
+      "source": "Engine/Plugins/VirtualProduction/Takes/Takes.uplugin",
+      "references": [
+        {
+          "Name": "AudioCapture",
+          "Enabled": true
+        },
+        {
+          "Name": "LevelSequenceEditor",
+          "Enabled": true
+        },
+        {
+          "Name": "NamingTokens",
+          "Enabled": true
+        }
+      ]
+    },
+    "ToolPresets": {
+      "source": "Engine/Plugins/Experimental/ToolPresets/ToolPresets.uplugin",
+      "references": []
+    },
+    "TweeningUtils": {
+      "source": "Engine/Plugins/Animation/TweeningUtils/TweeningUtils.uplugin",
+      "references": []
+    }
+  }
+}
