@@ -3276,6 +3276,9 @@
 		<member name="rendering/reflections/specular_occlusion/enabled" type="bool" setter="" getter="" default="true">
 			If [code]true[/code], reduces reflections based on ambient light.
 		</member>
+		<member name="rendering/renderer/lumen/deferred_enabled" type="bool" setter="" getter="" default="false">
+			Enables opaque deferred lighting and the offscreen surface card cache when using Forward+ with Vulkan on Windows. Supported opaque materials write a G-buffer for the lighting pass. Transparent materials and materials with custom light functions keep their usual shading. Restart the project after changing this setting.
+		</member>
 		<member name="rendering/renderer/rendering_method" type="String" setter="" getter="" default="&quot;forward_plus&quot;">
 			Sets the renderer that will be used by the project. Options are:
 			[b]forward_plus[/b] (Forward+): High-end renderer designed for desktop devices. Has a higher base overhead, but scales well with complex scenes. Not suitable for older devices or mobile.

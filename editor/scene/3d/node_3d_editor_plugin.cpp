@@ -4653,6 +4653,9 @@ void Node3DEditorViewport::_menu_option(int p_option) {
 		case VIEW_DISPLAY_DEBUG_PSSM_SPLITS:
 		case VIEW_DISPLAY_DEBUG_DECAL_ATLAS:
 		case VIEW_DISPLAY_DEBUG_AREA_LIGHT_ATLAS:
+		case VIEW_DISPLAY_DEBUG_LUMEN_ALBEDO:
+		case VIEW_DISPLAY_DEBUG_LUMEN_DIRECT_LIGHT:
+		case VIEW_DISPLAY_DEBUG_LUMEN_SURFACE_CACHE:
 		case VIEW_DISPLAY_DEBUG_SDFGI:
 		case VIEW_DISPLAY_DEBUG_SDFGI_PROBES:
 		case VIEW_DISPLAY_DEBUG_GI_BUFFER:
@@ -4685,6 +4688,9 @@ void Node3DEditorViewport::_menu_option(int p_option) {
 				VIEW_DISPLAY_DEBUG_PSSM_SPLITS,
 				VIEW_DISPLAY_DEBUG_DECAL_ATLAS,
 				VIEW_DISPLAY_DEBUG_AREA_LIGHT_ATLAS,
+				VIEW_DISPLAY_DEBUG_LUMEN_ALBEDO,
+				VIEW_DISPLAY_DEBUG_LUMEN_DIRECT_LIGHT,
+				VIEW_DISPLAY_DEBUG_LUMEN_SURFACE_CACHE,
 				VIEW_DISPLAY_DEBUG_SDFGI,
 				VIEW_DISPLAY_DEBUG_SDFGI_PROBES,
 				VIEW_DISPLAY_DEBUG_CLUSTER_OMNI_LIGHTS,
@@ -4717,6 +4723,9 @@ void Node3DEditorViewport::_menu_option(int p_option) {
 				Viewport::DEBUG_DRAW_PSSM_SPLITS,
 				Viewport::DEBUG_DRAW_DECAL_ATLAS,
 				Viewport::DEBUG_DRAW_AREA_LIGHT_ATLAS,
+				Viewport::DEBUG_DRAW_LUMEN_ALBEDO,
+				Viewport::DEBUG_DRAW_LUMEN_DIRECT_LIGHT,
+				Viewport::DEBUG_DRAW_LUMEN_SURFACE_CACHE,
 				Viewport::DEBUG_DRAW_SDFGI,
 				Viewport::DEBUG_DRAW_SDFGI_PROBES,
 				Viewport::DEBUG_DRAW_CLUSTER_OMNI_LIGHTS,
@@ -6830,6 +6839,9 @@ Node3DEditorViewport::Node3DEditorViewport(Node3DEditor *p_spatial_editor, int p
 	display_submenu->add_separator();
 	_add_advanced_debug_draw_mode_item(display_submenu, TTRC("Decal Atlas"), VIEW_DISPLAY_DEBUG_DECAL_ATLAS, SupportedRenderingMethods::FORWARD_PLUS_MOBILE);
 	_add_advanced_debug_draw_mode_item(display_submenu, TTRC("AreaLight3D Atlas"), VIEW_DISPLAY_DEBUG_AREA_LIGHT_ATLAS, SupportedRenderingMethods::FORWARD_PLUS_MOBILE);
+	_add_advanced_debug_draw_mode_item(display_submenu, TTRC("Lumen Albedo"), VIEW_DISPLAY_DEBUG_LUMEN_ALBEDO, SupportedRenderingMethods::FORWARD_PLUS);
+	_add_advanced_debug_draw_mode_item(display_submenu, TTRC("Lumen Direct Light"), VIEW_DISPLAY_DEBUG_LUMEN_DIRECT_LIGHT, SupportedRenderingMethods::FORWARD_PLUS);
+	_add_advanced_debug_draw_mode_item(display_submenu, TTRC("Lumen Surface Cache"), VIEW_DISPLAY_DEBUG_LUMEN_SURFACE_CACHE, SupportedRenderingMethods::FORWARD_PLUS);
 	display_submenu->add_separator();
 	_add_advanced_debug_draw_mode_item(display_submenu, TTRC("VoxelGI Lighting"), VIEW_DISPLAY_DEBUG_VOXEL_GI_LIGHTING, SupportedRenderingMethods::FORWARD_PLUS,
 			TTRC("Requires a visible VoxelGI node that has been baked to have a visible effect."));

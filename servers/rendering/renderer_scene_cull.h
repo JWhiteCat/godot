@@ -441,6 +441,7 @@ public:
 		AABB prev_transformed_aabb;
 
 		InstanceUniforms instance_uniforms;
+		uint32_t material_revision = 0;
 
 		//
 
@@ -884,6 +885,8 @@ public:
 	PagedArray<Instance *> instance_shadow_cull_result;
 
 	struct InstanceCullResult {
+		Vector<RendererSceneRender::SurfaceCacheCandidate> surface_cache_instances;
+		Vector<RID> surface_cache_lights;
 		PagedArray<RenderGeometryInstance *> geometry_instances;
 		PagedArray<Instance *> lights;
 		PagedArray<RID> light_instances;
@@ -902,7 +905,9 @@ public:
 		PagedArray<RID> sdfgi_cascade_lights[SDFGI_MAX_CASCADES];
 
 		void clear() {
+			surface_cache_instances.clear();
 			geometry_instances.clear();
+			surface_cache_lights.clear();
 			lights.clear();
 			light_instances.clear();
 			lightmaps.clear();
@@ -927,7 +932,9 @@ public:
 		}
 
 		void reset() {
+			surface_cache_instances.clear();
 			geometry_instances.reset();
+			surface_cache_lights.clear();
 			lights.reset();
 			light_instances.reset();
 			lightmaps.reset();
@@ -952,6 +959,8 @@ public:
 		}
 
 		void append_from(InstanceCullResult &p_cull_result) {
+			surface_cache_instances.append_array(p_cull_result.surface_cache_instances);
+			surface_cache_lights.append_array(p_cull_result.surface_cache_lights);
 			geometry_instances.merge_unordered(p_cull_result.geometry_instances);
 			lights.merge_unordered(p_cull_result.lights);
 			light_instances.merge_unordered(p_cull_result.light_instances);
@@ -1139,6 +1148,7 @@ public:
 	_FORCE_INLINE_ int _visibility_range_check(InstanceVisibilityData &r_vis_data, const Vector3 &p_camera_pos, uint64_t p_viewport_mask);
 
 	struct CullData {
+		bool collect_surface_cache = false;
 		Cull *cull = nullptr;
 		Scenario *scenario = nullptr;
 		RID shadow_atlas;

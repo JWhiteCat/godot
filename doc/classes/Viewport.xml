@@ -767,6 +767,15 @@
 			Draws the atlas used by [AreaLight3D] nodes in the upper left quadrant of the [Viewport].
 			[b]Note:[/b] Only supported when using the Forward+ or Mobile rendering method.
 		</constant>
+		<constant name="DEBUG_DRAW_LUMEN_ALBEDO" value="29" enum="DebugDraw">
+			Displays the base color of deferred opaque surfaces when [member ProjectSettings.rendering/renderer/lumen/deferred_enabled] is enabled and the buffer is available.
+		</constant>
+		<constant name="DEBUG_DRAW_LUMEN_DIRECT_LIGHT" value="30" enum="DebugDraw">
+			Displays the direct diffuse and specular lighting of deferred opaque surfaces when [member ProjectSettings.rendering/renderer/lumen/deferred_enabled] is enabled and the buffer is available.
+		</constant>
+		<constant name="DEBUG_DRAW_LUMEN_SURFACE_CACHE" value="31" enum="DebugDraw">
+			Displays the albedo atlas of resident surface cards, including offscreen meshes when [member ProjectSettings.rendering/renderer/lumen/deferred_enabled] is enabled and the buffer is available.
+		</constant>
 		<constant name="DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST" value="0" enum="DefaultCanvasItemTextureFilter">
 			The texture filter reads from the nearest pixel only. This makes the texture look pixelated from up close, and grainy from a distance (due to mipmaps not being sampled).
 		</constant>

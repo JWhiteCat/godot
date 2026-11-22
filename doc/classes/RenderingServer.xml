@@ -5613,6 +5613,15 @@
 			Internal buffer is drawn instead of regular scene so you can see the per-pixel output that will be used by post-processing effects.
 			[b]Note:[/b] Only supported when using the Forward+ or Mobile rendering methods.
 		</constant>
+		<constant name="VIEWPORT_DEBUG_DRAW_LUMEN_ALBEDO" value="29" enum="ViewportDebugDraw">
+			Displays the base color of deferred opaque surfaces when [member ProjectSettings.rendering/renderer/lumen/deferred_enabled] is enabled and the buffer is available.
+		</constant>
+		<constant name="VIEWPORT_DEBUG_DRAW_LUMEN_DIRECT_LIGHT" value="30" enum="ViewportDebugDraw">
+			Displays the direct diffuse and specular lighting of deferred opaque surfaces when [member ProjectSettings.rendering/renderer/lumen/deferred_enabled] is enabled and the buffer is available.
+		</constant>
+		<constant name="VIEWPORT_DEBUG_DRAW_LUMEN_SURFACE_CACHE" value="31" enum="ViewportDebugDraw">
+			Displays the albedo atlas of resident surface cards, including offscreen meshes when [member ProjectSettings.rendering/renderer/lumen/deferred_enabled] is enabled and the buffer is available.
+		</constant>
 		<constant name="VIEWPORT_VRS_DISABLED" value="0" enum="ViewportVRSMode">
 			Variable rate shading is disabled.
 		</constant>

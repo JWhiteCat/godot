@@ -4,10 +4,20 @@
 
 #VERSION_DEFINES
 
-/* Include half precision types. */
+/* Shared declarations keep scene and render-pass descriptor layouts identical. */
 #include "../half_inc.glsl"
-
 #include "scene_forward_clustered_inc.glsl"
+
+#if defined(MODE_GBUFFER) && !defined(DEFERRED_MATERIAL)
+void main() {
+	gl_Position = vec4(0.0);
+}
+#elif defined(MODE_DEFERRED_LIGHTING)
+void main() {
+	vec2 xy = vec2((gl_VertexIndex << 1) & 2, gl_VertexIndex & 2);
+	gl_Position = vec4(xy * 2.0 - 1.0, 0.0, 1.0);
+}
+#else
 
 #define SHADER_IS_SRGB false
 #define SHADER_SPACE_FAR 0.0
@@ -860,11 +870,18 @@ void main() {
 			screen_position);
 }
 
+#endif // MODE_DEFERRED_LIGHTING
+
 #[fragment]
 
 #version 450
 
 #VERSION_DEFINES
+
+#if (defined(MODE_DEFERRED_LIGHTING) && !defined(DEFERRED_RESOLVER_MATERIAL)) || (defined(MODE_GBUFFER) && !defined(DEFERRED_MATERIAL))
+void main() {
+}
+#else
 
 #define SHADER_IS_SRGB false
 #define SHADER_SPACE_FAR 0.0
@@ -882,6 +899,7 @@ void main() {
 
 /* Varyings */
 
+#ifndef MODE_DEFERRED_LIGHTING
 layout(location = 0) in vec3 vertex_interp;
 
 #ifdef NORMAL_USED
@@ -917,6 +935,7 @@ layout(location = 9) in float dp_clip;
 #endif
 
 layout(location = 10) in flat uint instance_index_interp;
+#endif // !MODE_DEFERRED_LIGHTING
 
 #ifdef USE_LIGHTMAP
 // w0, w1, w2, and w3 are the four cubic B-spline basis functions
@@ -1036,6 +1055,16 @@ layout(set = MATERIAL_UNIFORM_SET, binding = 0, std140) uniform MaterialUniforms
 
 #ifdef MODE_RENDER_DEPTH
 
+#ifdef MODE_GBUFFER
+layout(location = 0) out vec4 deferred_albedo;
+layout(location = 1) out vec4 deferred_normal;
+layout(location = 2) out vec4 deferred_emission;
+layout(location = 3) out vec4 deferred_material;
+layout(location = 4) out float deferred_depth;
+layout(location = 5) out uint deferred_instance;
+layout(location = 7) out uvec2 deferred_instance_properties;
+#endif
+
 #ifdef MODE_RENDER_MATERIAL
 
 layout(location = 0) out vec4 albedo_output_buffer;
@@ -1068,7 +1097,23 @@ layout(location = 0) out vec4 frag_color;
 #endif // RENDER DEPTH
 
 #ifdef MOTION_VECTORS
+#ifdef MODE_GBUFFER
+layout(location = 6) out vec2 motion_vector;
+#else
 layout(location = 2) out vec2 motion_vector;
+#endif
+#endif
+
+#ifdef MODE_DEFERRED_LIGHTING
+layout(set = 2, binding = 0) uniform texture2D deferred_albedo_tex;
+layout(set = 2, binding = 1) uniform texture2D deferred_normal_tex;
+layout(set = 2, binding = 2) uniform texture2D deferred_emission_tex;
+layout(set = 2, binding = 3) uniform texture2D deferred_material_tex;
+layout(set = 2, binding = 4) uniform texture2D deferred_depth_tex;
+layout(set = 2, binding = 5) uniform utexture2D deferred_instance_tex;
+layout(set = 2, binding = 6) uniform utexture2D deferred_instance_properties_tex;
+layout(location = 1) out vec4 deferred_direct;
+bool deferred_burley;
 #endif
 
 #include "../scene_forward_aa_inc.glsl"
@@ -1163,10 +1208,38 @@ vec4 fog_process(vec3 vertex) {
 	return vec4(fog_color, fog_amount);
 }
 
+uint cluster_read_word(uint index) {
+#ifdef MODE_DEFERRED_LIGHTING
+	if (index >= uint(cluster_buffer.data.length())) {
+		return 0u;
+	}
+#endif
+	return cluster_buffer.data[index];
+}
+
+void cluster_merge_range(inout uint first, inout uint end) {
+#ifndef MODE_DEFERRED_LIGHTING
+	first = subgroupBroadcastFirst(subgroupMin(first));
+	end = subgroupBroadcastFirst(subgroupMax(end));
+#endif
+}
+
+uint cluster_merge_mask(uint mask) {
+#ifdef MODE_DEFERRED_LIGHTING
+	return mask;
+#else
+	return subgroupBroadcastFirst(subgroupOr(mask));
+#endif
+}
+
 void cluster_get_item_range(uint p_offset, out uint item_min, out uint item_max, out uint item_from, out uint item_to) {
-	uint item_min_max = cluster_buffer.data[p_offset];
+	uint item_min_max = cluster_read_word(p_offset);
 	item_min = item_min_max & 0xFFFFu;
 	item_max = item_min_max >> 16;
+#ifdef MODE_DEFERRED_LIGHTING
+	item_max = min(item_max, implementation_data.max_cluster_element_count_div_32 * 32u);
+	item_min = min(item_min, item_max);
+#endif
 
 	item_from = item_min >> 5;
 	item_to = (item_max == 0) ? 0 : ((item_max - 1) >> 5) + 1; //side effect of how it is stored, as item_max 0 means no elements
@@ -1203,7 +1276,28 @@ vec3 encode24(vec3 v) {
 #endif // MODE_RENDER_NORMAL_ROUGHNESS
 
 void fragment_shader(in SceneData scene_data) {
+#ifdef MODE_DEFERRED_LIGHTING
+	ivec2 pixel = ivec2(gl_FragCoord.xy);
+	uint id = texelFetch(usampler2D(deferred_instance_tex, SAMPLER_NEAREST_CLAMP), pixel, 0).r;
+	uint count = draw_call.instance_index;
+	if (id == 0u || id > count) {
+		discard;
+	}
+	// Geometry owns the dynamic instance buffer. All per-pixel lighting
+	// properties must be read from the attachments produced by that draw.
+	uvec2 properties = texelFetch(usampler2D(deferred_instance_properties_tex, SAMPLER_NEAREST_CLAMP), pixel, 0).rg;
+	uint instance_flags = properties.x;
+	uint instance_layer_mask = properties.y;
+	float device_depth = texelFetch(sampler2D(deferred_depth_tex, SAMPLER_NEAREST_CLAMP), pixel, 0).r;
+	vec4 h = inv_projection_matrix * vec4(gl_FragCoord.xy * scene_data.screen_pixel_size * 2.0 - 1.0, device_depth, 1.0);
+	vec3 vertex_interp = h.xyz / h.w;
+	vec4 stored_normal = texelFetch(sampler2D(deferred_normal_tex, SAMPLER_NEAREST_CLAMP), pixel, 0);
+	vec3 normal_interp = stored_normal.xyz;
+#else
 	uint instance_index = instance_index_interp;
+	uint instance_flags = instances.data[instance_index].flags;
+	uint instance_layer_mask = instances.data[instance_index].layer_mask;
+#endif
 
 #ifdef PREMUL_ALPHA_USED
 	float premul_alpha = 1.0;
@@ -1248,7 +1342,7 @@ void fragment_shader(in SceneData scene_data) {
 	float ao = 1.0;
 	float ao_light_affect = 0.0;
 
-	float alpha_highp = float(instances.data[instance_index].flags >> INSTANCE_FLAGS_FADE_SHIFT) / float(255.0);
+	float alpha_highp = float(instance_flags >> INSTANCE_FLAGS_FADE_SHIFT) / float(255.0);
 
 #ifdef TANGENT_USED
 	vec3 binormal = binormal_interp;
@@ -1312,6 +1406,7 @@ void fragment_shader(in SceneData scene_data) {
 			scene_data.inv_view_matrix[1],
 			scene_data.inv_view_matrix[2],
 			vec4(0.0, 0.0, 0.0, 1.0)));
+#ifndef MODE_DEFERRED_LIGHTING
 	mat4 read_model_matrix = transpose(mat4(instances.data[instance_index].transform[0],
 			instances.data[instance_index].transform[1],
 			instances.data[instance_index].transform[2],
@@ -1322,12 +1417,13 @@ void fragment_shader(in SceneData scene_data) {
 #endif //LIGHT_VERTEX_USED
 
 	mat3 model_normal_matrix;
-	if (bool(instances.data[instance_index].flags & INSTANCE_FLAGS_NON_UNIFORM_SCALE)) {
+	if (bool(instance_flags & INSTANCE_FLAGS_NON_UNIFORM_SCALE)) {
 		model_normal_matrix = transpose(inverse(mat3(read_model_matrix)));
 	} else {
 		model_normal_matrix = mat3(read_model_matrix);
 	}
 
+#endif // Material space transforms.
 	mat4 read_view_matrix = transpose(mat4(scene_data.view_matrix[0],
 			scene_data.view_matrix[1],
 			scene_data.view_matrix[2],
@@ -1348,7 +1444,21 @@ void fragment_shader(in SceneData scene_data) {
 #endif
 
 	{
+#ifdef MODE_DEFERRED_LIGHTING
+		vec4 base = texelFetch(sampler2D(deferred_albedo_tex, SAMPLER_NEAREST_CLAMP), pixel, 0);
+		vec4 emitted = texelFetch(sampler2D(deferred_emission_tex, SAMPLER_NEAREST_CLAMP), pixel, 0);
+		vec4 properties = texelFetch(sampler2D(deferred_material_tex, SAMPLER_NEAREST_CLAMP), pixel, 0);
+		albedo_highp = base.rgb;
+		metallic_highp = base.a;
+		roughness_highp = stored_normal.a;
+		emission = emitted.rgb;
+		specular = emitted.a;
+		ao = properties.r;
+		ao_light_affect = properties.g;
+		deferred_burley = properties.b > 0.5;
+#else
 #CODE : FRAGMENT
+#endif
 	}
 
 	float roughness = roughness_highp;
@@ -1560,14 +1670,13 @@ void fragment_shader(in SceneData scene_data) {
 
 		cluster_get_item_range(cluster_decal_offset + implementation_data.max_cluster_element_count_div_32 + cluster_z, item_min, item_max, item_from, item_to);
 
-		item_from = subgroupBroadcastFirst(subgroupMin(item_from));
-		item_to = subgroupBroadcastFirst(subgroupMax(item_to));
+		cluster_merge_range(item_from, item_to);
 
 		for (uint i = item_from; i < item_to; i++) {
-			uint mask = cluster_buffer.data[cluster_decal_offset + i];
+			uint mask = cluster_read_word(cluster_decal_offset + i);
 			mask &= cluster_get_range_clip_mask(i, item_min, item_max);
 
-			uint merged_mask = subgroupBroadcastFirst(subgroupOr(mask));
+			uint merged_mask = cluster_merge_mask(mask);
 			while (merged_mask != 0) {
 				uint bit = findMSB(merged_mask);
 				merged_mask &= ~(1u << bit);
@@ -1578,7 +1687,12 @@ void fragment_shader(in SceneData scene_data) {
 
 				uint decal_index = 32 * i + bit;
 
-				if (!bool(decals.data[decal_index].mask & instances.data[instance_index].layer_mask)) {
+#ifdef MODE_DEFERRED_LIGHTING
+				if (decal_index >= uint(decals.data.length())) {
+					continue;
+				}
+#endif
+				if (!bool(decals.data[decal_index].mask & instance_layer_mask)) {
 					continue; //not masked
 				}
 
@@ -1654,7 +1768,7 @@ void fragment_shader(in SceneData scene_data) {
 #endif //not render depth
 	/////////////////////// LIGHTING //////////////////////////////
 
-#ifdef NORMAL_USED
+#if defined(NORMAL_USED) && !defined(MODE_GBUFFER)
 	if (bool(scene_data.flags & SCENE_DATA_FLAGS_USE_ROUGHNESS_LIMITER)) {
 		//https://www.jp.square-enix.com/tech/library/pdf/ImprovedGeometricSpecularAA.pdf
 		float roughness2 = roughness * roughness;
@@ -1679,7 +1793,9 @@ void fragment_shader(in SceneData scene_data) {
 	vec3 ambient_light = vec3(0.0, 0.0, 0.0);
 #ifndef MODE_UNSHADED
 	// Used in regular draw pass and when drawing SDFs for SDFGI and materials for VoxelGI.
+#ifndef MODE_GBUFFER
 	emission *= scene_data.emissive_exposure_normalization;
+#endif
 #endif
 
 #if !defined(MODE_RENDER_DEPTH) && !defined(MODE_UNSHADED)
@@ -1801,7 +1917,7 @@ void fragment_shader(in SceneData scene_data) {
 #ifdef USE_LIGHTMAP
 
 	//lightmap
-	if (bool(instances.data[instance_index].flags & INSTANCE_FLAGS_USE_LIGHTMAP_CAPTURE)) { //has lightmap capture
+	if (bool(instance_flags & INSTANCE_FLAGS_USE_LIGHTMAP_CAPTURE)) { //has lightmap capture
 		uint index = instances.data[instance_index].gi_offset;
 
 		// The world normal.
@@ -1827,8 +1943,8 @@ void fragment_shader(in SceneData scene_data) {
 								 c[4] * lightmap_captures.data[index].sh[8].rgb * (wnormal.x * wnormal.x - wnormal.y * wnormal.y)) *
 				scene_data.IBL_exposure_normalization;
 
-	} else if (bool(instances.data[instance_index].flags & INSTANCE_FLAGS_USE_LIGHTMAP)) { // has actual lightmap
-		bool uses_sh = bool(instances.data[instance_index].flags & INSTANCE_FLAGS_USE_SH_LIGHTMAP);
+	} else if (bool(instance_flags & INSTANCE_FLAGS_USE_LIGHTMAP)) { // has actual lightmap
+		bool uses_sh = bool(instance_flags & INSTANCE_FLAGS_USE_SH_LIGHTMAP);
 		uint ofs = instances.data[instance_index].gi_offset & 0xFFFF;
 		uint slice = instances.data[instance_index].gi_offset >> 16;
 		vec3 uvw;
@@ -1872,7 +1988,8 @@ void fragment_shader(in SceneData scene_data) {
 	}
 #else
 
-	if (sc_use_forward_gi() && bool(instances.data[instance_index].flags & INSTANCE_FLAGS_USE_SDFGI)) { //has lightmap capture
+#ifndef MODE_DEFERRED_LIGHTING
+	if (sc_use_forward_gi() && bool(instance_flags & INSTANCE_FLAGS_USE_SDFGI)) { //has lightmap capture
 
 		//make vertex orientation the world one, but still align to camera
 		vec3 cam_pos = mat3(inv_view_matrix) * vertex;
@@ -1944,7 +2061,7 @@ void fragment_shader(in SceneData scene_data) {
 		}
 	}
 
-	if (sc_use_forward_gi() && bool(instances.data[instance_index].flags & INSTANCE_FLAGS_USE_VOXEL_GI)) { // process voxel_gi_instances
+	if (sc_use_forward_gi() && bool(instance_flags & INSTANCE_FLAGS_USE_VOXEL_GI)) { // process voxel_gi_instances
 		uint index1 = instances.data[instance_index].gi_offset & 0xFFFF;
 		// Make vertex orientation the world one, but still align to camera.
 		vec3 cam_pos = mat3(inv_view_matrix) * vertex;
@@ -1979,7 +2096,8 @@ void fragment_shader(in SceneData scene_data) {
 		ambient_light = amb_accum.rgb;
 	}
 
-	if (!sc_use_forward_gi() && bool(instances.data[instance_index].flags & INSTANCE_FLAGS_USE_GI_BUFFERS)) { //use GI buffers
+#endif // Forward GI instances use their original material pass.
+	if (!sc_use_forward_gi() && bool(instance_flags & INSTANCE_FLAGS_USE_GI_BUFFERS)) { //use GI buffers
 
 		vec2 coord;
 
@@ -2052,8 +2170,7 @@ void fragment_shader(in SceneData scene_data) {
 
 		cluster_get_item_range(cluster_reflection_offset + implementation_data.max_cluster_element_count_div_32 + cluster_z, item_min, item_max, item_from, item_to);
 
-		item_from = subgroupBroadcastFirst(subgroupMin(item_from));
-		item_to = subgroupBroadcastFirst(subgroupMax(item_to));
+		cluster_merge_range(item_from, item_to);
 
 #ifdef LIGHT_ANISOTROPY_USED
 		// https://google.github.io/filament/Filament.html#lighting/imagebasedlights/anisotropy
@@ -2069,10 +2186,10 @@ void fragment_shader(in SceneData scene_data) {
 		ref_vec = mix(ref_vec, bent_normal, roughness * roughness * roughness * roughness);
 
 		for (uint i = item_from; i < item_to; i++) {
-			uint mask = cluster_buffer.data[cluster_reflection_offset + i];
+			uint mask = cluster_read_word(cluster_reflection_offset + i);
 			mask &= cluster_get_range_clip_mask(i, item_min, item_max);
 
-			uint merged_mask = subgroupBroadcastFirst(subgroupOr(mask));
+			uint merged_mask = cluster_merge_mask(mask);
 			while (merged_mask != 0) {
 				uint bit = findMSB(merged_mask);
 				merged_mask &= ~(1u << bit);
@@ -2083,7 +2200,12 @@ void fragment_shader(in SceneData scene_data) {
 
 				uint reflection_index = 32 * i + bit;
 
-				if (!bool(reflections.data[reflection_index].mask & instances.data[instance_index].layer_mask)) {
+#ifdef MODE_DEFERRED_LIGHTING
+				if (reflection_index >= uint(reflections.data.length())) {
+					continue;
+				}
+#endif
+				if (!bool(reflections.data[reflection_index].mask & instance_layer_mask)) {
 					continue; //not masked
 				}
 
@@ -2301,7 +2423,7 @@ void fragment_shader(in SceneData scene_data) {
 #ifdef USE_LIGHTMAP
 		uint shadowmask_mode = LIGHTMAP_SHADOWMASK_MODE_NONE;
 
-		if (bool(instances.data[instance_index].flags & INSTANCE_FLAGS_USE_LIGHTMAP)) {
+		if (bool(instance_flags & INSTANCE_FLAGS_USE_LIGHTMAP)) {
 			const uint ofs = instances.data[instance_index].gi_offset & 0xFFFF;
 			shadowmask_mode = lightmaps.data[ofs].flags;
 
@@ -2331,11 +2453,11 @@ void fragment_shader(in SceneData scene_data) {
 			}
 #endif
 
-				if (!bool(directional_lights.data[i].mask & instances.data[instance_index].layer_mask)) {
+				if (!bool(directional_lights.data[i].mask & instance_layer_mask)) {
 					continue; //not masked
 				}
 
-				if (directional_lights.data[i].bake_mode == LIGHT_BAKE_STATIC && bool(instances.data[instance_index].flags & INSTANCE_FLAGS_USE_LIGHTMAP)) {
+				if (directional_lights.data[i].bake_mode == LIGHT_BAKE_STATIC && bool(instance_flags & INSTANCE_FLAGS_USE_LIGHTMAP)) {
 					continue; // Statically baked light and object uses lightmap, skip
 				}
 
@@ -2573,11 +2695,11 @@ void fragment_shader(in SceneData scene_data) {
 				break;
 			}
 
-			if (!bool(directional_lights.data[i].mask & instances.data[instance_index].layer_mask)) {
+			if (!bool(directional_lights.data[i].mask & instance_layer_mask)) {
 				continue; //not masked
 			}
 
-			if (directional_lights.data[i].bake_mode == LIGHT_BAKE_STATIC && bool(instances.data[instance_index].flags & INSTANCE_FLAGS_USE_LIGHTMAP)) {
+			if (directional_lights.data[i].bake_mode == LIGHT_BAKE_STATIC && bool(instance_flags & INSTANCE_FLAGS_USE_LIGHTMAP)) {
 				continue; // Statically baked light and object uses lightmap, skip
 			}
 
@@ -2706,14 +2828,13 @@ void fragment_shader(in SceneData scene_data) {
 
 		cluster_get_item_range(cluster_omni_offset + implementation_data.max_cluster_element_count_div_32 + cluster_z, item_min, item_max, item_from, item_to);
 
-		item_from = subgroupBroadcastFirst(subgroupMin(item_from));
-		item_to = subgroupBroadcastFirst(subgroupMax(item_to));
+		cluster_merge_range(item_from, item_to);
 
 		for (uint i = item_from; i < item_to; i++) {
-			uint mask = cluster_buffer.data[cluster_omni_offset + i];
+			uint mask = cluster_read_word(cluster_omni_offset + i);
 			mask &= cluster_get_range_clip_mask(i, item_min, item_max);
 
-			uint merged_mask = subgroupBroadcastFirst(subgroupOr(mask));
+			uint merged_mask = cluster_merge_mask(mask);
 			while (merged_mask != 0) {
 				uint bit = findMSB(merged_mask);
 				merged_mask &= ~(1u << bit);
@@ -2724,11 +2845,16 @@ void fragment_shader(in SceneData scene_data) {
 
 				uint light_index = 32 * i + bit;
 
-				if (!bool(omni_lights.data[light_index].mask & instances.data[instance_index].layer_mask)) {
+#ifdef MODE_DEFERRED_LIGHTING
+				if (light_index >= uint(omni_lights.data.length())) {
+					continue;
+				}
+#endif
+				if (!bool(omni_lights.data[light_index].mask & instance_layer_mask)) {
 					continue; //not masked
 				}
 
-				if (omni_lights.data[light_index].bake_mode == LIGHT_BAKE_STATIC && bool(instances.data[instance_index].flags & INSTANCE_FLAGS_USE_LIGHTMAP)) {
+				if (omni_lights.data[light_index].bake_mode == LIGHT_BAKE_STATIC && bool(instance_flags & INSTANCE_FLAGS_USE_LIGHTMAP)) {
 					continue; // Statically baked light and object uses lightmap, skip
 				}
 
@@ -2767,14 +2893,13 @@ void fragment_shader(in SceneData scene_data) {
 
 		cluster_get_item_range(cluster_spot_offset + implementation_data.max_cluster_element_count_div_32 + cluster_z, item_min, item_max, item_from, item_to);
 
-		item_from = subgroupBroadcastFirst(subgroupMin(item_from));
-		item_to = subgroupBroadcastFirst(subgroupMax(item_to));
+		cluster_merge_range(item_from, item_to);
 
 		for (uint i = item_from; i < item_to; i++) {
-			uint mask = cluster_buffer.data[cluster_spot_offset + i];
+			uint mask = cluster_read_word(cluster_spot_offset + i);
 			mask &= cluster_get_range_clip_mask(i, item_min, item_max);
 
-			uint merged_mask = subgroupBroadcastFirst(subgroupOr(mask));
+			uint merged_mask = cluster_merge_mask(mask);
 			while (merged_mask != 0) {
 				uint bit = findMSB(merged_mask);
 				merged_mask &= ~(1u << bit);
@@ -2785,11 +2910,16 @@ void fragment_shader(in SceneData scene_data) {
 
 				uint light_index = 32 * i + bit;
 
-				if (!bool(spot_lights.data[light_index].mask & instances.data[instance_index].layer_mask)) {
+#ifdef MODE_DEFERRED_LIGHTING
+				if (light_index >= uint(spot_lights.data.length())) {
+					continue;
+				}
+#endif
+				if (!bool(spot_lights.data[light_index].mask & instance_layer_mask)) {
 					continue; //not masked
 				}
 
-				if (spot_lights.data[light_index].bake_mode == LIGHT_BAKE_STATIC && bool(instances.data[instance_index].flags & INSTANCE_FLAGS_USE_LIGHTMAP)) {
+				if (spot_lights.data[light_index].bake_mode == LIGHT_BAKE_STATIC && bool(instance_flags & INSTANCE_FLAGS_USE_LIGHTMAP)) {
 					continue; // Statically baked light and object uses lightmap, skip
 				}
 
@@ -2828,14 +2958,13 @@ void fragment_shader(in SceneData scene_data) {
 
 		cluster_get_item_range(cluster_area_offset + implementation_data.max_cluster_element_count_div_32 + cluster_z, item_min, item_max, item_from, item_to);
 
-		item_from = subgroupBroadcastFirst(subgroupMin(item_from));
-		item_to = subgroupBroadcastFirst(subgroupMax(item_to));
+		cluster_merge_range(item_from, item_to);
 
 		for (uint i = item_from; i < item_to; i++) {
-			uint mask = cluster_buffer.data[cluster_area_offset + i];
+			uint mask = cluster_read_word(cluster_area_offset + i);
 			mask &= cluster_get_range_clip_mask(i, item_min, item_max);
 
-			uint merged_mask = subgroupBroadcastFirst(subgroupOr(mask));
+			uint merged_mask = cluster_merge_mask(mask);
 			while (merged_mask != 0) {
 				uint bit = findMSB(merged_mask);
 				merged_mask &= ~(1u << bit);
@@ -2846,11 +2975,16 @@ void fragment_shader(in SceneData scene_data) {
 
 				uint light_index = 32 * i + bit;
 
-				if (!bool(area_lights.data[light_index].mask & instances.data[instance_index].layer_mask)) {
+#ifdef MODE_DEFERRED_LIGHTING
+				if (light_index >= uint(area_lights.data.length())) {
+					continue;
+				}
+#endif
+				if (!bool(area_lights.data[light_index].mask & instance_layer_mask)) {
 					continue; //not masked
 				}
 
-				if (area_lights.data[light_index].bake_mode == LIGHT_BAKE_STATIC && bool(instances.data[instance_index].flags & INSTANCE_FLAGS_USE_LIGHTMAP)) {
+				if (area_lights.data[light_index].bake_mode == LIGHT_BAKE_STATIC && bool(instance_flags & INSTANCE_FLAGS_USE_LIGHTMAP)) {
 					continue; // Statically baked light and object uses lightmap, skip
 				}
 
@@ -3000,6 +3134,11 @@ void fragment_shader(in SceneData scene_data) {
 
 #ifdef MODE_RENDER_MATERIAL
 
+	// Uncovered texels in a masked surface must expose the surface behind it
+	// in an orthographic card. UV2 and other material capture use threshold 0.
+	if (scene_data.opaque_prepass_threshold > 0.0 && alpha < scene_data.opaque_prepass_threshold) {
+		discard;
+	}
 	albedo_output_buffer.rgb = albedo;
 	albedo_output_buffer.a = alpha;
 
@@ -3022,13 +3161,13 @@ void fragment_shader(in SceneData scene_data) {
 	// We encode the dynamic static into roughness.
 	// Values over 0.5 are dynamic, under 0.5 are static.
 	normal_roughness_output_buffer.w = normal_roughness_output_buffer.w * (127.0 / 255.0);
-	if (bool(instances.data[instance_index].flags & INSTANCE_FLAGS_DYNAMIC)) {
+	if (bool(instance_flags & INSTANCE_FLAGS_DYNAMIC)) {
 		normal_roughness_output_buffer.w = 1.0 - normal_roughness_output_buffer.w;
 	}
 	normal_roughness_output_buffer.w = normal_roughness_output_buffer.w;
 
 #ifdef MODE_RENDER_VOXEL_GI
-	if (bool(instances.data[instance_index].flags & INSTANCE_FLAGS_USE_VOXEL_GI)) { // process voxel_gi_instances
+	if (bool(instance_flags & INSTANCE_FLAGS_USE_VOXEL_GI)) { // process voxel_gi_instances
 		uint index1 = instances.data[instance_index].gi_offset & 0xFFFF;
 		uint index2 = instances.data[instance_index].gi_offset >> 16;
 		voxel_gi_buffer.x = index1 & 0xFFu;
@@ -3054,6 +3193,9 @@ void fragment_shader(in SceneData scene_data) {
 	// apply metallic
 	diffuse_light *= 1.0 - metallic;
 	ambient_light *= 1.0 - metallic;
+#ifdef MODE_DEFERRED_LIGHTING
+	deferred_direct = vec4(diffuse_light + direct_specular_light, 1.0);
+#endif
 
 #ifndef FOG_DISABLED
 	//restore fog
@@ -3111,6 +3253,18 @@ void fragment_shader(in SceneData scene_data) {
 
 	motion_vector = prev_position_uv - position_uv;
 #endif
+#ifdef MODE_GBUFFER
+	deferred_albedo = vec4(albedo, metallic);
+	deferred_normal = vec4(normalize(normal), roughness);
+	deferred_emission = vec4(emission, specular);
+	deferred_material = vec4(ao, ao_light_affect, 0.0, 1.0);
+#ifdef DIFFUSE_BURLEY
+	deferred_material.b = 1.0;
+#endif
+	deferred_depth = gl_FragCoord.z;
+	deferred_instance = instance_index + 1u;
+	deferred_instance_properties = uvec2(instance_flags, instance_layer_mask);
+#endif
 }
 
 void main() {
@@ -3131,3 +3285,4 @@ void main() {
 
 	fragment_shader(scene_data_block.data);
 }
+#endif // Material supports this pass.

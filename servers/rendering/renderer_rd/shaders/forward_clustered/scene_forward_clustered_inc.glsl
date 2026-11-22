@@ -505,9 +505,11 @@ vec3 get_energy_compensation(vec3 f0, float env) {
 
 /* Set 2 Skeleton & Instancing (can change per item) */
 
+#ifndef MODE_DEFERRED_LIGHTING
 layout(set = 2, binding = 0, std430) restrict readonly buffer Transforms {
 	vec4 data[];
 }
 transforms;
+#endif
 
 /* Set 3 User Material */

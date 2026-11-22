@@ -204,6 +204,19 @@ void SceneShaderForwardClustered::ShaderData::set_code(const String &p_code) {
 	uses_normal_texture = gen_code.uses_normal_roughness_texture;
 	uses_vertex_time = gen_code.uses_vertex_time;
 	uses_fragment_time = gen_code.uses_fragment_time;
+	// The fullscreen shader implements the standard lit closure. Other closures
+	// and custom light() programs keep their original material pipeline.
+	deferred_compatible = !gen_code.code.has("light") && !uses_alpha_pass() && !uses_discard && !uses_alpha_clip &&
+			!uses_sss && !uses_transmittance && !uses_bent_normal_map && !writes_modelview_or_projection &&
+			!uses_position && !uses_point_size && !uses_z_clip_scale && !unshaded && !wireframe;
+	for (const String &define : gen_code.defines) {
+		if (define.contains("LIGHT_") || define.contains("CUSTOM_") || define.contains("USE_VERTEX_LIGHTING") ||
+				define.contains("DIFFUSE_TOON") || define.contains("DIFFUSE_LAMBERT_WRAP") || define.contains("SPECULAR_TOON") || define.contains("SPECULAR_DISABLED") ||
+				define.contains("SPECULAR_OCCLUSION_DISABLED") || define.contains("FOG_DISABLED") || define.contains("SHADOWS_DISABLED") ||
+				define.contains("DEPTH_USED") || define.contains("SHADOW_TO_OPACITY") || define.contains("UNSHADED")) {
+			deferred_compatible = false;
+		}
+	}
 	uses_normal |= uses_normal_map;
 	uses_normal |= uses_bent_normal_map;
 	uses_tangent |= uses_normal_map;
@@ -231,6 +244,13 @@ void SceneShaderForwardClustered::ShaderData::set_code(const String &p_code) {
 	print_line("\n**vertex_globals:\n" + gen_code.stage_globals[ShaderCompiler::STAGE_VERTEX]);
 	print_line("\n**fragment_globals:\n" + gen_code.stage_globals[ShaderCompiler::STAGE_FRAGMENT]);
 #endif
+	if (deferred_compatible && !stencil_enabled && !blend_mode_uses_blend_alpha(BlendMode(blend_mode))) {
+		gen_code.defines.push_back("\n#define DEFERRED_MATERIAL\n");
+	}
+	RID default_shader_rid = SceneShaderForwardClustered::singleton->default_shader;
+	if (default_shader_rid.is_valid() && RendererRD::MaterialStorage::get_singleton()->shader_get_data(default_shader_rid) == this) {
+		gen_code.defines.push_back("\n#define DEFERRED_RESOLVER_MATERIAL\n");
+	}
 	SceneShaderForwardClustered::singleton->shader.version_set_code(version, gen_code.code, gen_code.uniforms, gen_code.stage_globals[ShaderCompiler::STAGE_VERTEX], gen_code.stage_globals[ShaderCompiler::STAGE_FRAGMENT], gen_code.defines);
 
 	ubo_size = gen_code.uniform_total_size;
@@ -245,6 +265,7 @@ void SceneShaderForwardClustered::ShaderData::set_code(const String &p_code) {
 	}
 
 	uses_blend_alpha = blend_mode_uses_blend_alpha(BlendMode(blend_mode));
+	deferred_compatible = deferred_compatible && !uses_blend_alpha && !stencil_enabled;
 }
 
 bool SceneShaderForwardClustered::ShaderData::is_animated() const {
@@ -278,6 +299,10 @@ Pair<ShaderRD *, RID> SceneShaderForwardClustered::ShaderData::get_native_shader
 uint16_t SceneShaderForwardClustered::ShaderData::_get_shader_version(PipelineVersion p_pipeline_version, uint32_t p_color_pass_flags, bool p_ubershader) const {
 	uint32_t ubershader_base = p_ubershader ? ShaderVersion::SHADER_VERSION_COLOR_PASS : 0;
 	switch (p_pipeline_version) {
+		case PIPELINE_VERSION_GBUFFER:
+			return ShaderVersion::SHADER_VERSION_GBUFFER + ubershader_base;
+		case PIPELINE_VERSION_DEFERRED_LIGHTING:
+			return ShaderVersion::SHADER_VERSION_DEFERRED_LIGHTING + ubershader_base;
 		case PIPELINE_VERSION_DEPTH_PASS:
 			return ShaderVersion::SHADER_VERSION_DEPTH_PASS + ubershader_base;
 		case PIPELINE_VERSION_DEPTH_PASS_DP:
@@ -459,6 +484,14 @@ void SceneShaderForwardClustered::ShaderData::_create_pipeline(PipelineKey p_pip
 		}
 	} else {
 		switch (p_pipeline_key.version) {
+			case PIPELINE_VERSION_GBUFFER:
+				blend_state = RD::PipelineColorBlendState::create_disabled(8);
+				break;
+			case PIPELINE_VERSION_DEFERRED_LIGHTING:
+				blend_state = RD::PipelineColorBlendState::create_disabled(2);
+				depth_stencil_state.enable_depth_test = false;
+				depth_stencil_state.enable_depth_write = false;
+				break;
 			case PIPELINE_VERSION_DEPTH_PASS_WITH_NORMAL_AND_ROUGHNESS:
 			case PIPELINE_VERSION_DEPTH_PASS_WITH_NORMAL_AND_ROUGHNESS_MULTIVIEW:
 				blend_state = blend_state_depth_normal_roughness;
@@ -592,6 +625,7 @@ void SceneShaderForwardClustered::MaterialData::set_next_pass(RID p_pass) {
 }
 
 bool SceneShaderForwardClustered::MaterialData::update_parameters(const HashMap<StringName, Variant> &p_parameters, bool p_uniform_dirty, bool p_textures_dirty) {
+	surface_cache_revision++;
 	if (shader_data->version.is_valid()) {
 		RID shader_rid = SceneShaderForwardClustered::singleton->shader.version_get_shader(shader_data->version, 0);
 
@@ -654,6 +688,8 @@ void SceneShaderForwardClustered::init(const String p_defines) {
 			shader_versions.push_back(ShaderRD::VariantDefine(SHADER_GROUP_ADVANCED_MULTIVIEW, base_define + "\n#define USE_MULTIVIEW\n#define MODE_RENDER_DEPTH\n#define MODE_RENDER_NORMAL_ROUGHNESS\n#define MODE_RENDER_VOXEL_GI\n", false)); // SHADER_VERSION_DEPTH_PASS_WITH_NORMAL_AND_ROUGHNESS_AND_VOXEL_GI_MULTIVIEW
 			shader_versions.push_back(ShaderRD::VariantDefine(SHADER_GROUP_ADVANCED, base_define + "\n#define MODE_RENDER_DEPTH\n#define MODE_RENDER_MATERIAL\n", false)); // SHADER_VERSION_DEPTH_PASS_WITH_MATERIAL
 			shader_versions.push_back(ShaderRD::VariantDefine(SHADER_GROUP_ADVANCED, base_define + "\n#define MODE_RENDER_DEPTH\n#define MODE_RENDER_SDF\n", false)); // SHADER_VERSION_DEPTH_PASS_WITH_SDF
+			shader_versions.push_back(ShaderRD::VariantDefine(SHADER_GROUP_DEFERRED, base_define + "\n#define MODE_RENDER_DEPTH\n#define MODE_GBUFFER\n#define NORMAL_USED\n#define MOTION_VECTORS\n", false));
+			shader_versions.push_back(ShaderRD::VariantDefine(SHADER_GROUP_DEFERRED, base_define + "\n#define MODE_DEFERRED_LIGHTING\n#define AO_USED\n", false));
 		}
 
 		Vector<String> color_pass_flags = {

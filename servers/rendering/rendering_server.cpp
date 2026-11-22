@@ -3007,6 +3007,9 @@ void RenderingServer::_bind_methods() {
 	BIND_ENUM_CONSTANT(RSE::VIEWPORT_DEBUG_DRAW_OCCLUDERS);
 	BIND_ENUM_CONSTANT(RSE::VIEWPORT_DEBUG_DRAW_MOTION_VECTORS);
 	BIND_ENUM_CONSTANT(RSE::VIEWPORT_DEBUG_DRAW_INTERNAL_BUFFER);
+	BIND_ENUM_CONSTANT(RSE::VIEWPORT_DEBUG_DRAW_LUMEN_ALBEDO);
+	BIND_ENUM_CONSTANT(RSE::VIEWPORT_DEBUG_DRAW_LUMEN_DIRECT_LIGHT);
+	BIND_ENUM_CONSTANT(RSE::VIEWPORT_DEBUG_DRAW_LUMEN_SURFACE_CACHE);
 
 	BIND_ENUM_CONSTANT(RSE::VIEWPORT_VRS_DISABLED);
 	BIND_ENUM_CONSTANT(RSE::VIEWPORT_VRS_TEXTURE);
@@ -3703,6 +3706,8 @@ void RenderingServer::init() {
 	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/reflections/reflection_atlas/reflection_size.mobile", PROPERTY_HINT_RANGE, "4,2048,1"), 128);
 	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/reflections/reflection_atlas/reflection_count", PROPERTY_HINT_RANGE, "1,256,1"), 64);
 	GLOBAL_DEF_RST("rendering/reflections/specular_occlusion/enabled", true);
+
+	GLOBAL_DEF_RST("rendering/renderer/lumen/deferred_enabled", false);
 
 	GLOBAL_DEF("rendering/global_illumination/gi/use_half_resolution", false);
 
