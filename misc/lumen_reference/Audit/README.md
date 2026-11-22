@@ -35,10 +35,12 @@ python audit_groom.py D:/files/GitHub/UnrealEngine --receipt ../Binaries/Win64/L
 
 ### 编译前核对插件归属
 
-`Invoke-ReferenceBuild.ps1 -Mode Audit` 导出三个 UBT 目标后生成 `plugin-module-owners.json`。也可以在本目录对同一批原始导出重算，传入生成文件时使用的 UE Git 工作树和包含三个 `*.modules.json` 的目录。
+`Invoke-ReferenceBuild.ps1 -Mode Audit` 默认从 `D:\files\GitHub\UnrealEngine` 导出三个 UBT 目标，在 `F:\LumenReferenceBuild\Evidence` 下的本次 Audit 目录写入 `plugin-module-owners.json`。如需重算，将 `$runDirectory` 指向该次 Audit 目录，把导出时使用的 UE 工作树传给脚本。
 
 ```powershell
-python -B audit_module_owners.py --engine-root F:/LumenReferenceBuild/UE5.8.4 --inventory-dir $runDirectory --output "$runDirectory/plugin-module-owners.json"
+python -B audit_module_owners.py --engine-root D:/files/GitHub/UnrealEngine --inventory-dir $runDirectory --output "$runDirectory/plugin-module-owners.json"
 ```
+
+首次 Clang 审计 `Audit-20261121T131909772Z-242768` 使用的是 `F:\LumenReferenceBuild\UE5.8.4`。原始 UBT 导出中的规则文件为绝对路径，重算这次历史审计时应传入 `--engine-root F:/LumenReferenceBuild/UE5.8.4` 和此次历史 Audit 目录。
 
 在 `targets.LumenReferenceEditor` 中查看 `extra_plugin_descriptors`。每个插件的模块条目保留 UBT 的 Build.cs 路径及关联二进制。额外插件的 `incoming_module_edges` 记录引用方、被引用模块与依赖类型；实际启用原因仍需结合 UBT 日志判断。无法从现存规则文件确认归属的模块列入 `unresolved_module_ownership`。必需 Groom 插件没有出现在导出的模块中时，先核查其是否提供代码模块，再与构建收据对照。worker 和通用编辑器可各自展开，同名插件按描述符路径区分。

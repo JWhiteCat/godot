@@ -17,7 +17,7 @@ param(
     [string] $LlvmRoot = $env:LLVM_PATH,
     [ValidateRange(0, 256)]
     [int] $MaxParallelActions = 0,
-    [string] $EngineRoot = 'F:/LumenReferenceBuild/UE5.8.4',
+    [string] $EngineRoot = 'D:/files/GitHub/UnrealEngine',
     [string] $EvidenceRoot = 'F:/LumenReferenceBuild/Evidence'
 )
 
@@ -28,7 +28,7 @@ if ($Compiler -eq 'Clang' -and $LlvmRoot) {
     $env:LLVM_PATH = [IO.Path]::GetFullPath($LlvmRoot)
 }
 if (!$env:UBA_ROOT) {
-    $env:UBA_ROOT = Join-Path (Split-Path -Parent ([IO.Path]::GetFullPath($EvidenceRoot))) 'UBA'
+    $env:UBA_ROOT = 'D:/LumenReferenceBuild/UBA'
 }
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $projectFile = Join-Path $projectRoot 'LumenReference.uproject'
@@ -46,6 +46,7 @@ $manifest = [ordered]@{
     Configuration = 'Development'
     Compiler = $Compiler
     LlvmRoot = $env:LLVM_PATH
+    UbaRoot = $env:UBA_ROOT
     MaxParallelActions = $MaxParallelActions
     StartedUtc = [DateTime]::UtcNow.ToString('o')
     Status = 'Running'

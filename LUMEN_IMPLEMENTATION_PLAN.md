@@ -2,7 +2,7 @@
 
 在 Godot 4.7.3-rc 源码分支中独立实现 UE 5.8.4 Lumen 的桌面功能。交付平台为 **Windows Vulkan**，以 **AMD Radeon RX 7900 XTX** 验收。首先从本地 UE 5.8 源码构建精简参考编辑器，编译前关闭与对照测试无关的插件。随后在 Godot 增加桌面延迟着色路径，依次实现硬件动态 GI、硬件反射和软件距离场，最后逐项验收特殊材质、大世界、替代算法和调试能力。
 
-**实施状态：待执行。** 下列阶段是后续实施和验收的依据。源码和本机 GPU 能力已核对，参考编辑器、对照图像、Godot 渲染实现和性能数据均待产出。
+**阶段 0 已完成。** UE 参考编辑器已在 RX 7900 XTX 上完成 D3D12 SM6 启动、软件距离场和硬件光追验证。阶段 1 起将用该编辑器采集基准，并在 Godot 中逐项实现和验收。[阶段 0 实测记录](misc/lumen_reference/RESULTS.md)
 
 ## 1. 基线与交付范围
 
@@ -16,6 +16,8 @@
 逐项建立功能矩阵，字段为「功能、UE 源码入口与启用条件、测试场景、预期现象、UE 参考输出、Godot 实现、适用后端、实测结果、差异」。涉及其他引擎系统时，交付 Lumen 所需要的数据与效果，例如远场几何代理、地形高度场、分层材质数据和真实发丝遮挡。Godot 可用自己的资产和场景系统提供这些数据。两端分别保留运行所需源码，Godot 侧代码与着色器独立编写。
 
 ## 2. 阶段 0 · 从本地 UE 5.8 构建精简参考编辑器
+
+本机从 `D:\files\GitHub\UnrealEngine` 启动和重编参考编辑器。Zen 与 UBA 缓存分别位于 `D:\LumenReferenceBuild\ZenData` 和 `D:\LumenReferenceBuild\UBA`。GitDependencies 包缓存与构建、验证记录分别放在 `F:\LumenReferenceBuild\PackCache` 和 `F:\LumenReferenceBuild\Evidence`。首次构建记录中的 `F:\LumenReferenceBuild\UE5.8.4` 为当时使用的同版本工作树。[本机启动和重编命令](misc/lumen_reference/README.md)
 
 ### 2.1 构建目标与插件白名单
 
@@ -35,7 +37,7 @@
 
 ### 2.2 先审计，再编译
 
-1. **准备依赖。** 当前 UE 源树缺少可运行的参考编辑器、Renderer DLL 和 `Engine/Content`。用仓库自带 GitDependencies 的 `--dry-run` 盘点相对于 `Engine/Build/Commit.gitdeps.xml` 缺失或过期的文件，再同步该提交所需依赖。记录下载量，和 C++ 编译体积分开统计。
+1. **准备依赖。** 首次准备源码树或更新引擎版本时，用仓库自带 GitDependencies 的 `--dry-run` 盘点相对于 `Engine/Build/Commit.gitdeps.xml` 缺失或过期的文件，再同步该提交所需依赖。记录下载量，和 C++ 编译体积分开统计。
 2. **导出构建范围。** 对 `LumenReferenceEditor Win64 Development` 指定同一绝对 `-Project=…` 路径，分别以 `-Mode=JsonExport -OutputFile=…` 导出目标模块与二进制，以 `-WriteOutdatedActions=…` 导出本次待执行动作。后者受现有缓存影响，用完整模块图核查插件覆盖；工具引导与构建图生成可能产生中间文件。
 3. **关闭剩余无关插件。** 将插件模块映射回其 `.uplugin`，连同仅含内容的插件核对。对用途不明的项追溯根引用，移除无关根项后重新导出。保存必要根插件、传递闭包和保留原因，完成审计后再开始引擎 C++ 编译。
 4. **编译与启动。** 使用本地 `Engine/Build/BatchFiles/Build.bat` 编译上述项目 Editor Target 和 `ShaderCompileWorker Win64 Development`。使用指定 `.uproject` 启动项目编辑器，验证 D3D12、SM6、硬件光追、软件距离场及着色器编译可用。分开运行软硬件配置。
