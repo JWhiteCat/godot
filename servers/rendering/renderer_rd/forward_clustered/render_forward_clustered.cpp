@@ -34,6 +34,7 @@
 #include "lumen_gi.h"
 #include "lumen_reflections.h"
 #include "lumen_scene_rt.h"
+#include "lumen_sdf.h"
 
 #include "core/config/project_settings.h"
 #include "servers/rendering/renderer_rd/environment/fog.h"
@@ -2394,7 +2395,7 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
 					gp.cam_transform = p_render_data->scene_data->get_cam_transform();
 					gp.cam_projection = p_render_data->scene_data->get_cam_projection();
 
-					lumen_gi->render(rb, rb_data->lumen_gi_state, *lumen_scene_rt, gp);
+					lumen_gi->render(rb, rb_data->lumen_gi_state, *lumen_scene_rt, lumen_sdf, gp);
 
 					if (lumen_reflection_active) {
 						RENDER_TIMESTAMP("Lumen Reflections");
@@ -2420,7 +2421,7 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
 						rp.sky_octmap = gp.sky_octmap;
 						rp.cam_transform = gp.cam_transform;
 						rp.cam_projection = gp.cam_projection;
-						lumen_reflections->render(rb, rb_data->lumen_reflection_state, rb_data->lumen_gi_state, *lumen_scene_rt, rp);
+						lumen_reflections->render(rb, rb_data->lumen_reflection_state, rb_data->lumen_gi_state, *lumen_scene_rt, lumen_sdf, rp);
 					}
 				}
 			} else {
@@ -5473,6 +5474,10 @@ RenderForwardClustered::~RenderForwardClustered() {
 	if (lumen_gi) {
 		memdelete(lumen_gi);
 		lumen_gi = nullptr;
+	}
+	if (lumen_sdf) {
+		memdelete(lumen_sdf);
+		lumen_sdf = nullptr;
 	}
 	if (lumen_scene_rt) {
 		memdelete(lumen_scene_rt);

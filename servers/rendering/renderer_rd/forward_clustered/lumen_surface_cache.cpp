@@ -30,6 +30,7 @@
 
 #include "lumen_card_lighting.h"
 #include "lumen_scene_rt.h"
+#include "lumen_sdf.h"
 #include "render_forward_clustered.h"
 
 #include "core/config/project_settings.h"
@@ -292,7 +293,13 @@ void RenderForwardClustered::update_surface_cache(const Ref<RenderSceneBuffers> 
 			lumen_scene_rt = memnew(LumenSceneRT);
 		}
 		const RSE::EnvironmentLumenTracingMode tracing_mode = environment_get_lumen_tracing_mode(p_environment);
-		const bool build_hw_as = (tracing_mode != RSE::ENV_LUMEN_TRACING_SOFTWARE);
-		lumen_scene_rt->update(p_instances, cache, p_lights, is_using_physical_light_units(), frame, build_hw_as);
+		const bool want_hw = (tracing_mode != RSE::ENV_LUMEN_TRACING_SOFTWARE) && lumen_scene_rt->is_supported();
+		lumen_scene_rt->update(p_instances, cache, p_lights, is_using_physical_light_units(), frame, want_hw);
+		if (!want_hw || !lumen_scene_rt->has_valid_tlas()) {
+			if (!lumen_sdf) {
+				lumen_sdf = memnew(LumenSDF);
+			}
+			lumen_sdf->update(rb, p_instances, p_camera_position, frame);
+		}
 	}
 }

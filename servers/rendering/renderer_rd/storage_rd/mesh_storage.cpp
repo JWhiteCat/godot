@@ -377,13 +377,11 @@ void MeshStorage::mesh_add_surface(RID p_mesh, const RenderingServerTypes::Surfa
 	const bool use_as_storage = (new_surface.skin_data.size() || mesh->blend_shape_count > 0);
 	const bool support_rt = RD::get_singleton()->has_feature(RD::SUPPORTS_RAY_QUERY) && RD::get_singleton()->has_feature(RD::SUPPORTS_BUFFER_DEVICE_ADDRESS);
 	BitField<RD::BufferCreationBits> as_storage_flag = use_as_storage ? RD::BUFFER_CREATION_AS_STORAGE_BIT : 0;
-	BitField<RD::BufferCreationBits> rt_vertex_flags = as_storage_flag;
-	BitField<RD::BufferCreationBits> rt_index_flags = 0;
+	BitField<RD::BufferCreationBits> rt_vertex_flags = as_storage_flag | RD::BUFFER_CREATION_AS_STORAGE_BIT;
+	BitField<RD::BufferCreationBits> rt_index_flags = RD::BUFFER_CREATION_AS_STORAGE_BIT;
 	if (support_rt) {
-		rt_vertex_flags.set_flag(RD::BUFFER_CREATION_AS_STORAGE_BIT);
 		rt_vertex_flags.set_flag(RD::BUFFER_CREATION_DEVICE_ADDRESS_BIT);
 		rt_vertex_flags.set_flag(RD::BUFFER_CREATION_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT);
-		rt_index_flags.set_flag(RD::BUFFER_CREATION_AS_STORAGE_BIT);
 		rt_index_flags.set_flag(RD::BUFFER_CREATION_DEVICE_ADDRESS_BIT);
 		rt_index_flags.set_flag(RD::BUFFER_CREATION_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT);
 	}

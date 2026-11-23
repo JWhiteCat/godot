@@ -11,6 +11,10 @@
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 
 #include "lumen_common_inc.glsl"
+#ifdef LUMEN_TRACE_SOFTWARE
+#define LUMEN_SOFTWARE_SDF_BINDINGS
+#include "lumen_sdf_trace_inc.glsl"
+#endif
 
 layout(set = 0, binding = 0, std140) uniform LumenUBO {
 	mat4 inv_projection;
@@ -329,6 +333,30 @@ void main() {
 					radiance = shade_fallback_instance(inst, hit_pos, -dir);
 				}
 				hit_src = vec3(0.0, 1.0, 0.0); // G = hardware RT
+			}
+		}
+#else
+		{
+			float sw_t;
+			uint inst_idx;
+			vec3 sw_n;
+			bool used_global;
+			if (lumen_trace_software_ray(ray_origin, dir, 0.03, 128.0, true, sw_t, inst_idx, sw_n, used_global)) {
+				hit = true;
+				hit_t = sw_t;
+				LumenRTInstance inst = rt_instances.data[inst_idx];
+				vec3 hit_pos = ray_origin + dir * sw_t;
+				vec3 surf_rad, surf_alb, surf_nrm;
+				if (lumen_sample_surface_cache(inst.card_slot, hit_pos, dir,
+						lumen_ubo.card_frame_params.x, lumen_ubo.card_frame_params.y,
+						radiance_atlas, albedo_atlas, normal_atlas, depth_atlas, owners_tex, bounds_tex,
+						surf_rad, surf_alb, surf_nrm)) {
+					radiance = surf_rad;
+				} else {
+					radiance = shade_fallback_instance(inst, hit_pos, sw_n);
+				}
+				// G = Mesh SDF detail trace; G=0.5,B=0.5 = Global SDF trace.
+				hit_src = used_global ? vec3(0.0, 0.5, 0.5) : vec3(0.0, 1.0, 0.0);
 			}
 		}
 #endif

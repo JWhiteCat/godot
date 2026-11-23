@@ -33,6 +33,7 @@
 #include "core/math/projection.h"
 #include "core/math/transform_3d.h"
 #include "servers/rendering/renderer_rd/forward_clustered/lumen_scene_rt.h"
+#include "servers/rendering/renderer_rd/forward_clustered/lumen_sdf.h"
 #include "servers/rendering/renderer_rd/shaders/forward_clustered/lumen_card_radiosity.glsl.gen.h"
 #include "servers/rendering/renderer_rd/shaders/forward_clustered/lumen_gi_integrate.glsl.gen.h"
 #include "servers/rendering/renderer_rd/shaders/forward_clustered/lumen_radiance_cache.glsl.gen.h"
@@ -128,6 +129,7 @@ public:
 			const Ref<RenderSceneBuffersRD> &p_buffers,
 			LumenGIState &r_state,
 			const LumenSceneRT &p_scene_rt,
+			const LumenSDF *p_sdf,
 			const LumenGIParams &p_params);
 };
 

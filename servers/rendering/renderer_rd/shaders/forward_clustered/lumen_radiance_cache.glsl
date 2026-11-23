@@ -11,6 +11,10 @@
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 
 #include "lumen_common_inc.glsl"
+#ifdef LUMEN_TRACE_SOFTWARE
+#define LUMEN_SOFTWARE_SDF_BINDINGS
+#include "lumen_sdf_trace_inc.glsl"
+#endif
 
 // World-Space Radiance Cache: 2 cascades, each 16x8x16 probes = 2048 probes/cascade (4096 total).
 // Atlas layout: 64x64 probes of 8x8 octahedral texels = 512x512 RGBA16F.
@@ -124,6 +128,25 @@ void main() {
 			uint inst_idx = rayQueryGetIntersectionInstanceCustomIndexEXT(rq, true);
 			LumenRTInstance inst = rt_instances.data[inst_idx];
 			vec3 hit_pos = probe_world + dir * hit_t;
+			vec3 surf_rad, surf_alb, surf_nrm;
+			if (lumen_sample_surface_cache(inst.card_slot, hit_pos, dir, params.tile_size, params.columns,
+					radiance_atlas, albedo_atlas, normal_atlas, depth_atlas, owners_tex, bounds_tex, surf_rad, surf_alb, surf_nrm)) {
+				rad = surf_rad;
+			} else {
+				rad = inst.emission;
+			}
+		}
+	}
+#else
+	{
+		float ht;
+		uint inst_idx;
+		vec3 hit_n;
+		bool used_g;
+		if (lumen_trace_software_ray(probe_world, dir, 0.08, 128.0, false, ht, inst_idx, hit_n, used_g)) {
+			hit_t = ht;
+			LumenRTInstance inst = rt_instances.data[inst_idx];
+			vec3 hit_pos = probe_world + dir * ht;
 			vec3 surf_rad, surf_alb, surf_nrm;
 			if (lumen_sample_surface_cache(inst.card_slot, hit_pos, dir, params.tile_size, params.columns,
 					radiance_atlas, albedo_atlas, normal_atlas, depth_atlas, owners_tex, bounds_tex, surf_rad, surf_alb, surf_nrm)) {

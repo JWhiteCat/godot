@@ -199,6 +199,7 @@ void LumenGI::render(
 		const Ref<RenderSceneBuffersRD> &p_buffers,
 		LumenGIState &r_state,
 		const LumenSceneRT &p_scene_rt,
+		const LumenSDF *p_sdf,
 		const LumenGIParams &p_params) {
 	if (p_buffers.is_null()) {
 		return;
@@ -220,6 +221,9 @@ void LumenGI::render(
 	const RID linear_sampler = mat_storage->sampler_rd_get_default(RSE::CANVAS_ITEM_TEXTURE_FILTER_LINEAR, RSE::CANVAS_ITEM_TEXTURE_REPEAT_DISABLED);
 
 	const bool use_hw = p_params.hardware_tracing && hw_supported && p_scene_rt.has_valid_tlas();
+	if (!use_hw && !p_sdf) {
+		return;
+	}
 	const int trace_mode = use_hw ? CARD_MODE_HW : CARD_MODE_SW;
 
 	RID sky_tex = tex_storage->texture_rd_get_default(RendererRD::TextureStorage::DEFAULT_RD_TEXTURE_2D_ARRAY_BLACK);
@@ -332,9 +336,14 @@ void LumenGI::render(
 		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_IMAGE, 12, sc_radiance));
 		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_IMAGE, 13, sc_revisions));
 		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 14, p_scene_rt.get_light_buffer()));
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 15, p_scene_rt.get_instance_buffer()));
 		if (use_hw) {
-			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 15, p_scene_rt.get_instance_buffer()));
 			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_ACCELERATION_STRUCTURE, 16, p_scene_rt.get_tlas()));
+		} else {
+			uniforms.push_back(_make_sampler_tex(24, linear_sampler, p_sdf->get_mesh_sdf_atlas()));
+			uniforms.push_back(_make_sampler_tex(25, linear_sampler, p_sdf->get_global_sdf()));
+			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 26, p_sdf->get_instance_buffer()));
+			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_UNIFORM_BUFFER, 27, p_sdf->get_sdf_ubo()));
 		}
 		uniforms.push_back(_make_sampler_tex(17, linear_sampler, sky_tex));
 
@@ -398,19 +407,22 @@ void LumenGI::render(
 		rd->draw_command_begin_label("Lumen World Radiance Cache");
 		RID shader_rid = radiance_cache_shader.version_get_shader(radiance_cache_version, trace_mode);
 		LocalVector<RD::Uniform> uniforms;
-		if (use_hw) {
-			uniforms.push_back(_make_sampler_tex(0, nearest_sampler, sc_radiance));
-			uniforms.push_back(_make_sampler_tex(1, nearest_sampler, sc_albedo));
-			uniforms.push_back(_make_sampler_tex(2, nearest_sampler, sc_normal));
-			uniforms.push_back(_make_sampler_tex(3, nearest_sampler, sc_depth));
-			uniforms.push_back(_make_sampler_tex(4, nearest_sampler, sc_owners));
-			uniforms.push_back(_make_sampler_tex(5, nearest_sampler, sc_bounds));
-		}
+		uniforms.push_back(_make_sampler_tex(0, nearest_sampler, sc_radiance));
+		uniforms.push_back(_make_sampler_tex(1, nearest_sampler, sc_albedo));
+		uniforms.push_back(_make_sampler_tex(2, nearest_sampler, sc_normal));
+		uniforms.push_back(_make_sampler_tex(3, nearest_sampler, sc_depth));
+		uniforms.push_back(_make_sampler_tex(4, nearest_sampler, sc_owners));
+		uniforms.push_back(_make_sampler_tex(5, nearest_sampler, sc_bounds));
 		uniforms.push_back(_make_sampler_tex(6, nearest_sampler, rc_prev_tex));
 		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_IMAGE, 7, rc_tex));
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 8, p_scene_rt.get_instance_buffer()));
 		if (use_hw) {
-			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 8, p_scene_rt.get_instance_buffer()));
 			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_ACCELERATION_STRUCTURE, 9, p_scene_rt.get_tlas()));
+		} else {
+			uniforms.push_back(_make_sampler_tex(24, linear_sampler, p_sdf->get_mesh_sdf_atlas()));
+			uniforms.push_back(_make_sampler_tex(25, linear_sampler, p_sdf->get_global_sdf()));
+			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 26, p_sdf->get_instance_buffer()));
+			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_UNIFORM_BUFFER, 27, p_sdf->get_sdf_ubo()));
 		}
 		uniforms.push_back(_make_sampler_tex(10, linear_sampler, sky_tex));
 
@@ -545,21 +557,24 @@ void LumenGI::render(
 		uniforms.push_back(_make_sampler_tex(2, nearest_sampler, def_depth));
 		uniforms.push_back(_make_sampler_tex(3, nearest_sampler, def_instance));
 		uniforms.push_back(_make_sampler_tex(4, linear_sampler, prev_scene_color));
-		if (use_hw) {
-			uniforms.push_back(_make_sampler_tex(5, nearest_sampler, sc_radiance));
-			uniforms.push_back(_make_sampler_tex(6, nearest_sampler, sc_albedo));
-			uniforms.push_back(_make_sampler_tex(7, nearest_sampler, sc_normal));
-			uniforms.push_back(_make_sampler_tex(8, nearest_sampler, sc_depth));
-			uniforms.push_back(_make_sampler_tex(9, nearest_sampler, sc_owners));
-			uniforms.push_back(_make_sampler_tex(10, nearest_sampler, sc_bounds));
-		}
+		uniforms.push_back(_make_sampler_tex(5, nearest_sampler, sc_radiance));
+		uniforms.push_back(_make_sampler_tex(6, nearest_sampler, sc_albedo));
+		uniforms.push_back(_make_sampler_tex(7, nearest_sampler, sc_normal));
+		uniforms.push_back(_make_sampler_tex(8, nearest_sampler, sc_depth));
+		uniforms.push_back(_make_sampler_tex(9, nearest_sampler, sc_owners));
+		uniforms.push_back(_make_sampler_tex(10, nearest_sampler, sc_bounds));
 		uniforms.push_back(_make_sampler_tex(11, nearest_sampler, rc_tex_live));
 		uniforms.push_back(_make_sampler_tex(12, linear_sampler, sky_tex));
 		uniforms.push_back(_make_sampler_tex(13, nearest_sampler, prev_probe_rad));
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 14, p_scene_rt.get_instance_buffer()));
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 15, p_scene_rt.get_light_buffer()));
 		if (use_hw) {
-			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 14, p_scene_rt.get_instance_buffer()));
-			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 15, p_scene_rt.get_light_buffer()));
 			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_ACCELERATION_STRUCTURE, 16, p_scene_rt.get_tlas()));
+		} else {
+			uniforms.push_back(_make_sampler_tex(24, linear_sampler, p_sdf->get_mesh_sdf_atlas()));
+			uniforms.push_back(_make_sampler_tex(25, linear_sampler, p_sdf->get_global_sdf()));
+			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 26, p_sdf->get_instance_buffer()));
+			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_UNIFORM_BUFFER, 27, p_sdf->get_sdf_ubo()));
 		}
 		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_IMAGE, 17, probe_rad));
 		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_IMAGE, 18, probe_pos));
@@ -615,6 +630,11 @@ void LumenGI::render(
 		uniforms.push_back(_make_sampler_tex(6, linear_sampler, prev_normal_depth));
 		if (use_hw) {
 			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_ACCELERATION_STRUCTURE, 7, p_scene_rt.get_tlas()));
+		} else {
+			uniforms.push_back(_make_sampler_tex(24, linear_sampler, p_sdf->get_mesh_sdf_atlas()));
+			uniforms.push_back(_make_sampler_tex(25, linear_sampler, p_sdf->get_global_sdf()));
+			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 26, p_sdf->get_instance_buffer()));
+			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_UNIFORM_BUFFER, 27, p_sdf->get_sdf_ubo()));
 		}
 		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_IMAGE, 8, short_range_ao));
 

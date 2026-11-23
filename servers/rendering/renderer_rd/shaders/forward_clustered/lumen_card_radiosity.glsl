@@ -11,6 +11,10 @@
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 
 #include "lumen_common_inc.glsl"
+#ifdef LUMEN_TRACE_SOFTWARE
+#define LUMEN_SOFTWARE_SDF_BINDINGS
+#include "lumen_sdf_trace_inc.glsl"
+#endif
 
 layout(set = 0, binding = 0) uniform sampler2D albedo_atlas;
 layout(set = 0, binding = 1) uniform sampler2D normal_atlas;
@@ -77,7 +81,7 @@ bool trace_shadow(vec3 origin, vec3 dir, float max_dist) {
 	}
 	return rayQueryGetIntersectionTypeEXT(rq, true) != gl_RayQueryCommittedIntersectionNoneEXT;
 #else
-	return false;
+	return lumen_trace_software_shadow(origin, dir, max_dist);
 #endif
 }
 
@@ -104,6 +108,20 @@ vec3 trace_radiance(vec3 origin, vec3 dir) {
 	}
 	return eval_sky(dir);
 #else
+	float ht;
+	uint inst_idx;
+	vec3 hit_n;
+	bool used_g;
+	if (lumen_trace_software_ray(origin, dir, 0.04, 128.0, true, ht, inst_idx, hit_n, used_g)) {
+		LumenRTInstance inst = rt_instances.data[inst_idx];
+		vec3 hit_pos = origin + dir * ht;
+		vec3 rad, alb, nrm;
+		if (lumen_sample_surface_cache(inst.card_slot, hit_pos, dir, params.tile_size, params.columns,
+				prev_radiance_atlas, albedo_atlas, normal_atlas, depth_atlas, owners_tex, bounds_tex, rad, alb, nrm)) {
+			return rad;
+		}
+		return inst.emission;
+	}
 	return eval_sky(dir);
 #endif
 }

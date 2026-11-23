@@ -127,6 +127,7 @@ void LumenReflections::render(
 		LumenReflectionState &r_state,
 		const LumenGIState &p_gi_state,
 		const LumenSceneRT &p_scene_rt,
+		const LumenSDF *p_sdf,
 		const LumenReflectionParams &p_params) {
 	if (p_buffers.is_null()) {
 		return;
@@ -158,6 +159,9 @@ void LumenReflections::render(
 	}
 
 	const bool use_hw = p_params.hardware_tracing && hw_supported && p_scene_rt.has_valid_tlas();
+	if (!use_hw && !p_sdf) {
+		return;
+	}
 	const int trace_mode = use_hw ? MODE_TRACE_HW : MODE_TRACE_SW;
 	const Size2i screen_size = p_buffers->get_internal_size();
 
@@ -278,19 +282,24 @@ void LumenReflections::render(
 		uniforms.push_back(_make_sampler_tex(6, nearest_sampler, gi_tex));
 		uniforms.push_back(_make_sampler_tex(7, nearest_sampler, rc_tex));
 		uniforms.push_back(_make_sampler_tex(8, linear_sampler, sky_tex));
+		uniforms.push_back(_make_sampler_tex(9, nearest_sampler, p_buffers->get_texture(sc_scope, SNAME("radiance"))));
+		uniforms.push_back(_make_sampler_tex(10, nearest_sampler, p_buffers->get_texture(sc_scope, SNAME("radiosity"))));
+		uniforms.push_back(_make_sampler_tex(11, nearest_sampler, p_buffers->get_texture(sc_scope, SNAME("albedo"))));
+		uniforms.push_back(_make_sampler_tex(12, nearest_sampler, p_buffers->get_texture(sc_scope, SNAME("normal"))));
+		uniforms.push_back(_make_sampler_tex(13, nearest_sampler, p_buffers->get_texture(sc_scope, SNAME("orm"))));
+		uniforms.push_back(_make_sampler_tex(14, nearest_sampler, p_buffers->get_texture(sc_scope, SNAME("emission"))));
+		uniforms.push_back(_make_sampler_tex(15, nearest_sampler, p_buffers->get_texture(sc_scope, SNAME("depth"))));
+		uniforms.push_back(_make_sampler_tex(16, nearest_sampler, p_buffers->get_texture(sc_scope, SNAME("owners"))));
+		uniforms.push_back(_make_sampler_tex(17, nearest_sampler, p_buffers->get_texture(sc_scope, SNAME("bounds"))));
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 18, p_scene_rt.get_instance_buffer()));
 		if (use_hw) {
-			uniforms.push_back(_make_sampler_tex(9, nearest_sampler, p_buffers->get_texture(sc_scope, SNAME("radiance"))));
-			uniforms.push_back(_make_sampler_tex(10, nearest_sampler, p_buffers->get_texture(sc_scope, SNAME("radiosity"))));
-			uniforms.push_back(_make_sampler_tex(11, nearest_sampler, p_buffers->get_texture(sc_scope, SNAME("albedo"))));
-			uniforms.push_back(_make_sampler_tex(12, nearest_sampler, p_buffers->get_texture(sc_scope, SNAME("normal"))));
-			uniforms.push_back(_make_sampler_tex(13, nearest_sampler, p_buffers->get_texture(sc_scope, SNAME("orm"))));
-			uniforms.push_back(_make_sampler_tex(14, nearest_sampler, p_buffers->get_texture(sc_scope, SNAME("emission"))));
-			uniforms.push_back(_make_sampler_tex(15, nearest_sampler, p_buffers->get_texture(sc_scope, SNAME("depth"))));
-			uniforms.push_back(_make_sampler_tex(16, nearest_sampler, p_buffers->get_texture(sc_scope, SNAME("owners"))));
-			uniforms.push_back(_make_sampler_tex(17, nearest_sampler, p_buffers->get_texture(sc_scope, SNAME("bounds"))));
-			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 18, p_scene_rt.get_instance_buffer()));
 			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 19, p_scene_rt.get_light_buffer()));
 			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_ACCELERATION_STRUCTURE, 20, p_scene_rt.get_tlas()));
+		} else {
+			uniforms.push_back(_make_sampler_tex(24, linear_sampler, p_sdf->get_mesh_sdf_atlas()));
+			uniforms.push_back(_make_sampler_tex(25, linear_sampler, p_sdf->get_global_sdf()));
+			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 26, p_sdf->get_instance_buffer()));
+			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_UNIFORM_BUFFER, 27, p_sdf->get_sdf_ubo()));
 		}
 		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_IMAGE, 21, raw_specular));
 		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_IMAGE, 22, shading_mode));

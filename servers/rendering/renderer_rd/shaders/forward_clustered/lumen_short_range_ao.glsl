@@ -11,6 +11,10 @@
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 
 #include "lumen_common_inc.glsl"
+#ifdef LUMEN_TRACE_SOFTWARE
+#define LUMEN_SOFTWARE_SDF_BINDINGS
+#include "lumen_sdf_trace_inc.glsl"
+#endif
 
 layout(set = 0, binding = 0, std140) uniform LumenUBO {
 	mat4 inv_projection;
@@ -86,6 +90,17 @@ void main() {
 			if (rayQueryGetIntersectionTypeEXT(rq, true) == gl_RayQueryCommittedIntersectionTriangleEXT) {
 				hit = true;
 				hit_t = rayQueryGetIntersectionTEXT(rq, true);
+			}
+		}
+#else
+		{
+			float sw_t;
+			uint sw_inst;
+			vec3 sw_n;
+			bool sw_g;
+			if (lumen_trace_software_ray(origin, dir, 0.03, AO_RADIUS, true, sw_t, sw_inst, sw_n, sw_g)) {
+				hit = true;
+				hit_t = sw_t;
 			}
 		}
 #endif

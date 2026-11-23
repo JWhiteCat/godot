@@ -62,11 +62,14 @@ namespace RendererSceneRenderImplementation {
 
 class LumenCardLighting;
 class LumenSceneRT;
+class LumenSDF;
 class LumenGI;
+class LumenReflections;
 
 class RenderForwardClustered : public RendererSceneRenderRD {
 	friend SceneShaderForwardClustered;
 	friend class LumenSceneRT;
+	friend class LumenSDF;
 	friend class LumenGI;
 
 	enum {
@@ -97,6 +100,7 @@ class RenderForwardClustered : public RendererSceneRenderRD {
 	SceneShaderForwardClustered scene_shader;
 	LumenCardLighting *lumen_card_lighting = nullptr;
 	LumenSceneRT *lumen_scene_rt = nullptr;
+	LumenSDF *lumen_sdf = nullptr;
 	LumenGI *lumen_gi = nullptr;
 	LumenReflections *lumen_reflections = nullptr;
 

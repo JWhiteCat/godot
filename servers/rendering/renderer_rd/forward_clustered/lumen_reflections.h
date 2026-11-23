@@ -34,6 +34,7 @@
 #include "core/math/transform_3d.h"
 #include "servers/rendering/renderer_rd/forward_clustered/lumen_gi.h"
 #include "servers/rendering/renderer_rd/forward_clustered/lumen_scene_rt.h"
+#include "servers/rendering/renderer_rd/forward_clustered/lumen_sdf.h"
 #include "servers/rendering/renderer_rd/shaders/forward_clustered/lumen_reflections.glsl.gen.h"
 #include "servers/rendering/renderer_rd/storage_rd/render_scene_buffers_rd.h"
 
@@ -90,6 +91,7 @@ public:
 			LumenReflectionState &r_state,
 			const LumenGIState &p_gi_state,
 			const LumenSceneRT &p_scene_rt,
+			const LumenSDF *p_sdf,
 			const LumenReflectionParams &p_params);
 };
 

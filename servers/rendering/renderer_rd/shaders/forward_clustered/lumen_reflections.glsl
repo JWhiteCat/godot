@@ -11,6 +11,10 @@
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 
 #include "lumen_common_inc.glsl"
+#if defined(MODE_REFLECTION_TRACE) && defined(LUMEN_TRACE_SOFTWARE)
+#define LUMEN_SOFTWARE_SDF_BINDINGS
+#include "lumen_sdf_trace_inc.glsl"
+#endif
 
 layout(set = 0, binding = 0, std140) uniform LumenReflUBO {
 	mat4 inv_projection;
@@ -46,7 +50,6 @@ layout(set = 0, binding = 6) uniform sampler2D diffuse_indirect_tex;
 layout(set = 0, binding = 7) uniform sampler2D world_radiance_cache;
 layout(set = 0, binding = 8) uniform sampler2DArray sky_octmap;
 
-#ifdef LUMEN_TRACE_HARDWARE
 layout(set = 0, binding = 9) uniform sampler2D radiance_atlas;
 layout(set = 0, binding = 10) uniform sampler2D radiosity_atlas;
 layout(set = 0, binding = 11) uniform sampler2D albedo_atlas;
@@ -59,6 +62,7 @@ layout(set = 0, binding = 17) uniform sampler2D bounds_tex;
 layout(set = 0, binding = 18, std430) readonly buffer Instances {
 	LumenRTInstance data[];
 } rt_instances;
+#ifdef LUMEN_TRACE_HARDWARE
 layout(set = 0, binding = 19, std430) readonly buffer Lights {
 	LumenCardLight data[];
 } lights;
@@ -370,11 +374,67 @@ void main() {
 				}
 				break;
 			}
-		} else
-#endif
-		{
+		} else {
 			sample_rad = eval_sky(ray_dir);
 		}
+#else // LUMEN_TRACE_SOFTWARE
+		{
+			for (uint step = 0u; step < 6u && bounces_left > 0u; step++) {
+				float sw_t;
+				uint inst_idx;
+				vec3 sw_n;
+				bool used_g;
+				if (!lumen_trace_software_ray(ray_origin, ray_dir, 0.03, 128.0, true, sw_t, inst_idx, sw_n, used_g)) {
+					vec3 rc_rad;
+					if (sample_world_radiance_cache(ray_origin + ray_dir * 4.0, ray_dir, rc_rad)) {
+						sample_rad += throughput * rc_rad;
+					} else {
+						sample_rad += throughput * eval_sky(ray_dir);
+					}
+					break;
+				}
+				if (step == 0u) {
+					first_t = sw_t;
+				}
+				LumenRTInstance rinst = rt_instances.data[inst_idx];
+				vec3 hit_pos = ray_origin + ray_dir * sw_t;
+				vec3 surf_rad, surf_radiosity, surf_alb, surf_n, surf_orm, surf_em;
+				bool has_sc = lumen_sample_surface_cache_full(
+						rinst.card_slot, hit_pos, ray_dir,
+						refl_ubo.screen_params.z, refl_ubo.screen_params.w,
+						radiance_atlas, radiosity_atlas, albedo_atlas, normal_atlas, orm_atlas, emission_atlas, depth_atlas,
+						owners_tex, bounds_tex,
+						surf_rad, surf_radiosity, surf_alb, surf_n, surf_orm, surf_em);
+				if (!has_sc) {
+					surf_alb = rinst.albedo;
+					surf_n = sw_n;
+					surf_orm = vec3(1.0, rinst.roughness, rinst.metallic);
+					surf_em = rinst.emission;
+					surf_radiosity = vec3(0.0);
+					surf_rad = rinst.emission;
+				}
+				float hit_rough = clamp(surf_orm.g, 0.01, 1.0);
+				float hit_metal = clamp(surf_orm.b, 0.0, 1.0);
+				// Software reflections use Surface Cache shading (matching UE SW Lumen!).
+				sample_rad += throughput * surf_rad;
+				mode_diag += vec3(1.0, 0.0, 0.0);
+				bounces_left--;
+
+				if (bounces_left > 0u && hit_rough < 0.35) {
+					vec3 hit_f0 = mix(vec3(0.04), surf_alb, hit_metal);
+					vec3 hit_f = lumen_fresnel_schlick(hit_f0, max(dot(surf_n, -ray_dir), 0.0));
+					if (max(max(hit_f.r, hit_f.g), hit_f.b) > 0.05) {
+						did_multibounce_or_refract = true;
+						throughput *= hit_f;
+						ray_dir = normalize(reflect(ray_dir, surf_n));
+						ray_origin = hit_pos + surf_n * 0.04;
+						continue;
+					}
+				}
+				break;
+			}
+		}
+#endif
 
 		if (did_multibounce_or_refract) {
 			mode_diag.b += 1.0;
