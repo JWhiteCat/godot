@@ -244,7 +244,8 @@ void SceneShaderForwardClustered::ShaderData::set_code(const String &p_code) {
 	print_line("\n**vertex_globals:\n" + gen_code.stage_globals[ShaderCompiler::STAGE_VERTEX]);
 	print_line("\n**fragment_globals:\n" + gen_code.stage_globals[ShaderCompiler::STAGE_FRAGMENT]);
 #endif
-	if (deferred_compatible && !stencil_enabled && !blend_mode_uses_blend_alpha(BlendMode(blend_mode))) {
+	lumen_gbuffer_capable = !writes_modelview_or_projection && !uses_position && !uses_point_size && !uses_z_clip_scale && !unshaded && !wireframe && !stencil_enabled;
+	if (lumen_gbuffer_capable) {
 		gen_code.defines.push_back("\n#define DEFERRED_MATERIAL\n");
 	}
 	RID default_shader_rid = SceneShaderForwardClustered::singleton->default_shader;
@@ -486,6 +487,9 @@ void SceneShaderForwardClustered::ShaderData::_create_pipeline(PipelineKey p_pip
 		switch (p_pipeline_key.version) {
 			case PIPELINE_VERSION_GBUFFER:
 				blend_state = RD::PipelineColorBlendState::create_disabled(8);
+				depth_stencil_state.enable_depth_test = true;
+				depth_stencil_state.enable_depth_write = true;
+				depth_stencil_state.depth_compare_operator = RD::COMPARE_OP_GREATER_OR_EQUAL;
 				break;
 			case PIPELINE_VERSION_DEFERRED_LIGHTING:
 				blend_state = RD::PipelineColorBlendState::create_disabled(2);

@@ -328,6 +328,7 @@ public:
 
 		RID sdfgi_uniform_set;
 		RID sky_uniform_set;
+		RID last_lumen_translucency_volume;
 
 		int last_shadow_filter = -1;
 
@@ -361,6 +362,7 @@ public:
 		RID area_light_atlas;
 		RID directional_shadow_depth;
 		RID directional_light_buffer;
+		RID lumen_translucency_volume;
 
 		// Objects related to our render buffer
 		Ref<VolumetricFog> vfog;

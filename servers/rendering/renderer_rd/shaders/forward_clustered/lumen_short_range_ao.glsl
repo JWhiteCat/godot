@@ -29,6 +29,10 @@ layout(set = 0, binding = 0, std140) uniform LumenUBO {
 	uvec4 screen_probe_size;
 	uvec4 card_frame_params;
 	uvec4 flags;
+	vec4 hair_min_en;
+	vec4 hair_inv_sz;
+	vec4 hf_origin_inv_sz;
+	vec4 hf_y_meta;
 } lumen_ubo;
 
 layout(set = 0, binding = 1) uniform sampler2D deferred_normal_tex;
@@ -43,6 +47,7 @@ layout(set = 0, binding = 7) uniform accelerationStructureEXT tlas;
 #endif
 
 layout(set = 0, binding = 8, rgba16f) uniform writeonly image2D short_range_ao_out;
+layout(set = 0, binding = 9) uniform sampler3D hair_voxels_tex;
 
 void main() {
 	ivec2 px = ivec2(gl_GlobalInvocationID.xy);
@@ -106,6 +111,9 @@ void main() {
 #endif
 		// Smooth distance falloff so very close contact occludes strongly, grazing far hits gently.
 		float vis = hit ? smoothstep(0.05, AO_RADIUS, hit_t) : 1.0;
+		if (lumen_ubo.hair_min_en.w > 0.5) {
+			vis *= lumen_sample_hair_transmittance(origin, dir, hit_t, hair_voxels_tex, lumen_ubo.hair_min_en, lumen_ubo.hair_inv_sz);
+		}
 		unoccluded += vis;
 		bent_n += dir * vis;
 	}

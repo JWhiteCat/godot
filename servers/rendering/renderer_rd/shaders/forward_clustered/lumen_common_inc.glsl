@@ -428,3 +428,112 @@ bool lumen_sample_surface_cache_full(
 	}
 	return found;
 }
+
+// Anisotropic GGX microfacet reflection sampling using explicit world-space tangent/bitangent.
+vec3 lumen_sample_anisotropic_ggx(vec3 v, vec3 n, vec3 t, vec3 b, float roughness, float aniso, vec2 u) {
+	float a = max(roughness * roughness, 0.002);
+	float ax = max(a * (1.0 + aniso), 0.002);
+	float ay = max(a * (1.0 - aniso), 0.002);
+	float phi = atan(ay * sin(LUMEN_TWO_PI * u.x), ax * cos(LUMEN_TWO_PI * u.x));
+	float cos_p = cos(phi);
+	float sin_p = sin(phi);
+	float r_term = sqrt(u.y / max(1.0 - u.y, 1e-4));
+	vec3 h_local = normalize(vec3(ax * cos_p * r_term, ay * sin_p * r_term, 1.0));
+	vec3 h = normalize(t * h_local.x + b * h_local.y + n * h_local.z);
+	vec3 l = reflect(-v, h);
+	if (dot(l, n) <= 0.01) {
+		l = normalize(reflect(-v, n));
+	}
+	return l;
+}
+
+// Hair/Groom strand voxel transmittance march (matches UE HairStrands voxel occlusion).
+float lumen_sample_hair_transmittance(vec3 origin, vec3 dir, float t_max, sampler3D hair_voxels, vec4 hair_min_en, vec4 hair_inv_sz) {
+	if (hair_min_en.w < 0.5) {
+		return 1.0;
+	}
+	vec3 bmin = hair_min_en.xyz;
+	vec3 bmax = bmin + 1.0 / max(hair_inv_sz.xyz, vec3(1e-5));
+	vec3 inv_d = 1.0 / mix(dir, vec3(1e-6), lessThan(abs(dir), vec3(1e-6)));
+	vec3 t0v = (bmin - origin) * inv_d;
+	vec3 t1v = (bmax - origin) * inv_d;
+	vec3 tmn = min(t0v, t1v);
+	vec3 tmx = max(t0v, t1v);
+	float t0 = max(0.02, max(tmn.x, max(tmn.y, tmn.z)));
+	float t1 = min(t_max, min(tmx.x, min(tmx.y, tmx.z)));
+	if (t1 <= t0) {
+		return 1.0;
+	}
+	float dt = (t1 - t0) / 8.0;
+	float optical_depth = 0.0;
+	for (int s = 0; s < 8; s++) {
+		vec3 p = origin + dir * (t0 + (float(s) + 0.5) * dt);
+		vec3 uvw = clamp((p - bmin) * hair_inv_sz.xyz, vec3(0.0), vec3(1.0));
+		float dens = textureLod(hair_voxels, uvw, 0.0).r;
+		optical_depth += dens * dt * hair_inv_sz.w;
+	}
+	return exp(-optical_depth);
+}
+
+// Heightfield ray march (128x128 world-space terrain R32F height texture).
+bool lumen_trace_heightfield(
+		vec3 origin,
+		vec3 dir,
+		float t_min,
+		float t_max,
+		sampler2D hf_tex,
+		vec4 hf_origin_inv_size,
+		vec4 hf_y_meta,
+		out float out_t,
+		out vec3 out_normal) {
+	out_t = t_max;
+	out_normal = vec3(0.0, 1.0, 0.0);
+	if (hf_y_meta.w < 0.5) {
+		return false;
+	}
+	vec2 bmin_xz = hf_origin_inv_size.xy;
+	vec2 size_xz = 1.0 / max(hf_origin_inv_size.zw, vec2(1e-6));
+	vec3 bmin = vec3(bmin_xz.x, hf_y_meta.x - 0.5, bmin_xz.y);
+	vec3 bmax = vec3(bmin_xz.x + size_xz.x, hf_y_meta.y + 0.5, bmin_xz.y + size_xz.y);
+
+	vec3 inv_d = 1.0 / mix(dir, vec3(1e-6), lessThan(abs(dir), vec3(1e-6)));
+	vec3 t0v = (bmin - origin) * inv_d;
+	vec3 t1v = (bmax - origin) * inv_d;
+	vec3 tmn = min(t0v, t1v);
+	vec3 tmx = max(t0v, t1v);
+	float t0 = max(t_min, max(tmn.x, max(tmn.y, tmn.z)));
+	float t1 = min(t_max, min(tmx.x, min(tmx.y, tmx.z)));
+	if (t1 <= t0) {
+		return false;
+	}
+	const int STEPS = 32;
+	float dt = (t1 - t0) / float(STEPS);
+	float prev_t = t0;
+	float prev_diff = 1.0;
+	for (int s = 0; s <= STEPS; s++) {
+		float t = t0 + float(s) * dt;
+		vec3 p = origin + dir * t;
+		vec2 uv = clamp((p.xz - bmin_xz) * hf_origin_inv_size.zw, vec2(0.004), vec2(0.996));
+		float h = textureLod(hf_tex, uv, 0.0).r;
+		float diff = p.y - h;
+		if (h > -1e5 && diff <= 0.0) {
+			// Refine crossing with linear interpolation.
+			float frac = (s > 0 && prev_diff > 0.0) ? clamp(prev_diff / max(prev_diff - diff, 1e-5), 0.0, 1.0) : 0.0;
+			out_t = mix(prev_t, t, frac);
+			vec3 hp = origin + dir * out_t;
+			vec2 huv = clamp((hp.xz - bmin_xz) * hf_origin_inv_size.zw, vec2(0.01), vec2(0.99));
+			vec2 eps_uv = vec2(1.0 / 128.0);
+			float hx0 = textureLod(hf_tex, huv - vec2(eps_uv.x, 0.0), 0.0).r;
+			float hx1 = textureLod(hf_tex, huv + vec2(eps_uv.x, 0.0), 0.0).r;
+			float hz0 = textureLod(hf_tex, huv - vec2(0.0, eps_uv.y), 0.0).r;
+			float hz1 = textureLod(hf_tex, huv + vec2(0.0, eps_uv.y), 0.0).r;
+			float dx = (hx1 > -1e5 && hx0 > -1e5) ? (hx1 - hx0) / (2.0 * size_xz.x / 128.0) : 0.0;
+			float dz = (hz1 > -1e5 && hz0 > -1e5) ? (hz1 - hz0) / (2.0 * size_xz.y / 128.0) : 0.0;
+			out_normal = normalize(vec3(-dx, 1.0, -dz));
+			return true;
+		}
+		prev_t = t;
+		prev_diff = diff;
+	}
+	return false;
+}

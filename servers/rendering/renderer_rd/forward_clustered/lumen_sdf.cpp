@@ -62,6 +62,33 @@ struct GlobalSDFPushConstant {
 };
 static_assert(sizeof(GlobalSDFPushConstant) == 48);
 
+struct HeightfieldPushConstant {
+	float xform_0[4];
+	float xform_1[4];
+	float xform_2[4];
+	float aabb_min[3];
+	uint32_t vertex_count;
+	float aabb_size[3];
+	uint32_t index_count;
+	float hf_origin_size[4];
+	uint32_t flags[4];
+};
+static_assert(sizeof(HeightfieldPushConstant) == 112);
+
+struct HairVoxelPushConstant {
+	float xform_0[4];
+	float xform_1[4];
+	float xform_2[4];
+	float aabb_min[3];
+	uint32_t vertex_count;
+	float aabb_size[3];
+	uint32_t index_count;
+	float grid_min_radius[4];
+	float grid_size[3];
+	uint32_t flags;
+};
+static_assert(sizeof(HairVoxelPushConstant) == 112);
+
 } // namespace
 
 LumenSDF::LumenSDF() {
@@ -76,6 +103,14 @@ LumenSDF::LumenSDF() {
 	global_sdf_shader.initialize(modes);
 	global_sdf_version = global_sdf_shader.version_create();
 	global_sdf_pipeline = rd->compute_pipeline_create(global_sdf_shader.version_get_shader(global_sdf_version, 0));
+
+	heightfield_shader.initialize(modes);
+	heightfield_version = heightfield_shader.version_create();
+	heightfield_pipeline = rd->compute_pipeline_create(heightfield_shader.version_get_shader(heightfield_version, 0));
+
+	hair_voxel_shader.initialize(modes);
+	hair_voxel_version = hair_voxel_shader.version_create();
+	hair_voxel_pipeline = rd->compute_pipeline_create(hair_voxel_shader.version_get_shader(hair_voxel_version, 0));
 
 	{
 		RD::TextureFormat tf;
@@ -103,6 +138,34 @@ LumenSDF::LumenSDF() {
 		tf.usage_bits = RD::TEXTURE_USAGE_STORAGE_BIT | RD::TEXTURE_USAGE_SAMPLING_BIT | RD::TEXTURE_USAGE_CAN_COPY_FROM_BIT;
 		global_sdf = rd->texture_create(tf, RD::TextureView());
 	}
+	{
+		RD::TextureFormat tf;
+		tf.texture_type = RD::TEXTURE_TYPE_2D;
+		tf.format = RD::DATA_FORMAT_R32_SFLOAT;
+		tf.width = 128;
+		tf.height = 128;
+		tf.depth = 1;
+		tf.mipmaps = 1;
+		tf.array_layers = 1;
+		tf.samples = RD::TEXTURE_SAMPLES_1;
+		tf.usage_bits = RD::TEXTURE_USAGE_STORAGE_BIT | RD::TEXTURE_USAGE_SAMPLING_BIT | RD::TEXTURE_USAGE_CAN_COPY_FROM_BIT | RD::TEXTURE_USAGE_CAN_COPY_TO_BIT;
+		heightfield_tex = rd->texture_create(tf, RD::TextureView());
+		rd->texture_clear(heightfield_tex, Color(-1e6f, 0, 0, 0), 0, 1, 0, 1);
+	}
+	{
+		RD::TextureFormat tf;
+		tf.texture_type = RD::TEXTURE_TYPE_3D;
+		tf.format = RD::DATA_FORMAT_R16_SFLOAT;
+		tf.width = 64;
+		tf.height = 64;
+		tf.depth = 64;
+		tf.mipmaps = 1;
+		tf.array_layers = 1;
+		tf.samples = RD::TEXTURE_SAMPLES_1;
+		tf.usage_bits = RD::TEXTURE_USAGE_STORAGE_BIT | RD::TEXTURE_USAGE_SAMPLING_BIT | RD::TEXTURE_USAGE_CAN_COPY_FROM_BIT | RD::TEXTURE_USAGE_CAN_COPY_TO_BIT;
+		hair_voxel_tex = rd->texture_create(tf, RD::TextureView());
+		rd->texture_clear(hair_voxel_tex, Color(0, 0, 0, 0), 0, 1, 0, 1);
+	}
 
 	instance_buffer_capacity = 64;
 	instance_buffer = rd->storage_buffer_create(instance_buffer_capacity * sizeof(LumenSDFInstanceGPU));
@@ -119,6 +182,12 @@ LumenSDF::~LumenSDF() {
 	if (global_sdf.is_valid()) {
 		rd->free_rid(global_sdf);
 	}
+	if (heightfield_tex.is_valid()) {
+		rd->free_rid(heightfield_tex);
+	}
+	if (hair_voxel_tex.is_valid()) {
+		rd->free_rid(hair_voxel_tex);
+	}
 	if (instance_buffer.is_valid()) {
 		rd->free_rid(instance_buffer);
 	}
@@ -130,6 +199,8 @@ LumenSDF::~LumenSDF() {
 	}
 	mesh_sdf_shader.version_free(mesh_sdf_version);
 	global_sdf_shader.version_free(global_sdf_version);
+	heightfield_shader.version_free(heightfield_version);
+	hair_voxel_shader.version_free(hair_voxel_version);
 }
 
 int32_t LumenSDF::_acquire_and_build_brick(RID p_mesh, RID p_mesh_instance, const AABB &p_dynamic_local_aabb, uint64_t p_frame, uint32_t &r_builds_left, Vector3 &r_sdf_min, Vector3 &r_sdf_size) {
@@ -260,16 +331,28 @@ void LumenSDF::update(
 		const Ref<RenderSceneBuffersRD> &p_buffers,
 		const Vector<RendererSceneRender::SurfaceCacheCandidate> &p_instances,
 		const Vector3 &p_camera_position,
-		uint64_t p_frame) {
+		uint64_t p_frame,
+		bool p_build_sdf,
+		bool p_build_heightfield) {
 	RD *rd = RD::get_singleton();
-	rd->draw_command_begin_label("Lumen Software SDF Update");
+	RendererRD::MeshStorage *mesh_storage = RendererRD::MeshStorage::get_singleton();
+
+	// Collect optional Heightfield (layer 18 = bit 17) and Hair/Groom Voxel (layer 19 = bit 18) candidates.
+	struct AuxCandidate {
+		const RendererSceneRender::SurfaceCacheCandidate *cand;
+		const RenderForwardClustered::GeometryInstanceForwardClustered *geom;
+		uint32_t rt_idx;
+	};
+	LocalVector<AuxCandidate> hf_cands;
+	LocalVector<AuxCandidate> hair_cands;
 
 	LocalVector<LumenSDFInstanceGPU> gpu_instances;
-	gpu_instances.reserve(p_instances.size());
+	if (p_build_sdf) {
+		rd->draw_command_begin_label("Lumen Software SDF Update");
+		gpu_instances.reserve(p_instances.size());
+	}
 	uint32_t builds_left = MAX_BUILDS_PER_FRAME;
 	uint32_t rt_idx = 0;
-
-	RendererRD::MeshStorage *mesh_storage = RendererRD::MeshStorage::get_singleton();
 
 	for (const RendererSceneRender::SurfaceCacheCandidate &cand : p_instances) {
 		const auto *geom = static_cast<const RenderForwardClustered::GeometryInstanceForwardClustered *>(cand.geometry);
@@ -290,6 +373,21 @@ void LumenSDF::update(
 			continue;
 		}
 		const uint32_t my_rt_idx = rt_idx++;
+
+		if (p_build_heightfield && has_opaque && cand.base.is_valid() && ((geom->layer_mask & (1u << 17u)) != 0u)) {
+			hf_cands.push_back({ &cand, geom, my_rt_idx });
+		}
+		if (cand.base.is_valid() && ((geom->layer_mask & (1u << 18u)) != 0u)) {
+			hair_cands.push_back({ &cand, geom, my_rt_idx });
+		}
+
+		if (!p_build_sdf) {
+			continue;
+		}
+		// Exclude heightfield-only terrain from Mesh SDF bricks when heightfield tracing is active, so heightfield A/B is cleanly isolated.
+		if (p_build_heightfield && ((geom->layer_mask & (1u << 17u)) != 0u)) {
+			continue;
+		}
 
 		const Transform3D inv_xform = geom->transform.affine_inverse();
 		const Vector3 sx = geom->transform.basis.get_column(0);
@@ -351,73 +449,217 @@ void LumenSDF::update(
 		gpu_instances.push_back(inst);
 	}
 
-	active_instance_count = gpu_instances.size();
-	if (instance_buffer_capacity < MAX(1u, active_instance_count)) {
-		if (instance_buffer.is_valid()) {
-			rd->free_rid(instance_buffer);
+	if (p_build_sdf) {
+		active_instance_count = gpu_instances.size();
+		if (instance_buffer_capacity < MAX(1u, active_instance_count)) {
+			if (instance_buffer.is_valid()) {
+				rd->free_rid(instance_buffer);
+			}
+			instance_buffer_capacity = Math::next_power_of_2(MAX(1u, active_instance_count));
+			instance_buffer = rd->storage_buffer_create(instance_buffer_capacity * sizeof(LumenSDFInstanceGPU));
 		}
-		instance_buffer_capacity = Math::next_power_of_2(MAX(1u, active_instance_count));
-		instance_buffer = rd->storage_buffer_create(instance_buffer_capacity * sizeof(LumenSDFInstanceGPU));
-	}
-	if (!gpu_instances.is_empty()) {
-		rd->buffer_update(instance_buffer, 0, gpu_instances.size() * sizeof(LumenSDFInstanceGPU), gpu_instances.ptr());
-	}
-
-	// Quantize Global SDF cascade centers around camera.
-	const float c0_ext = 16.0f;
-	const float c1_ext = 64.0f;
-	const Vector3 c0_center(Math::floor(p_camera_position.x * 2.0f) * 0.5f, Math::floor(p_camera_position.y * 2.0f) * 0.5f, Math::floor(p_camera_position.z * 2.0f) * 0.5f);
-	const Vector3 c1_center(Math::floor(p_camera_position.x * 0.5f) * 2.0f, Math::floor(p_camera_position.y * 0.5f) * 2.0f, Math::floor(p_camera_position.z * 0.5f) * 2.0f);
-
-	LumenSDFUBOData ubo_data = {};
-	ubo_data.cascade0_origin_extent[0] = c0_center.x;
-	ubo_data.cascade0_origin_extent[1] = c0_center.y;
-	ubo_data.cascade0_origin_extent[2] = c0_center.z;
-	ubo_data.cascade0_origin_extent[3] = c0_ext;
-	ubo_data.cascade1_origin_extent[0] = c1_center.x;
-	ubo_data.cascade1_origin_extent[1] = c1_center.y;
-	ubo_data.cascade1_origin_extent[2] = c1_center.z;
-	ubo_data.cascade1_origin_extent[3] = c1_ext;
-	ubo_data.instance_count = active_instance_count;
-	ubo_data.flags = (active_instance_count > 0 ? 1u : 0u) | 2u;
-	ubo_data.brick_count = key_to_brick.size();
-	rd->buffer_update(sdf_ubo, 0, sizeof(ubo_data), &ubo_data);
-
-	// Build 2-cascade Global SDF (64 x 64 x 128).
-	const RID linear_sampler = RendererRD::MaterialStorage::get_singleton()->sampler_rd_get_default(RSE::CANVAS_ITEM_TEXTURE_FILTER_LINEAR, RSE::CANVAS_ITEM_TEXTURE_REPEAT_DISABLED);
-	LocalVector<RD::Uniform> uniforms;
-	{
-		RD::Uniform u;
-		u.uniform_type = RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE;
-		u.binding = 0;
-		u.append_id(linear_sampler);
-		u.append_id(mesh_sdf_atlas);
-		uniforms.push_back(u);
-	}
-	uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 1, instance_buffer));
-	uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_IMAGE, 2, global_sdf));
-
-	RID set = UniformSetCacheRD::get_singleton()->get_cache_vec(global_sdf_shader.version_get_shader(global_sdf_version, 0), 0, uniforms);
-	if (set.is_valid()) {
-		GlobalSDFPushConstant pc = {};
-		for (int i = 0; i < 4; i++) {
-			pc.cascade0_origin_extent[i] = ubo_data.cascade0_origin_extent[i];
-			pc.cascade1_origin_extent[i] = ubo_data.cascade1_origin_extent[i];
+		if (!gpu_instances.is_empty()) {
+			rd->buffer_update(instance_buffer, 0, gpu_instances.size() * sizeof(LumenSDFInstanceGPU), gpu_instances.ptr());
 		}
-		pc.instance_count = active_instance_count;
 
-		RD::ComputeListID list = rd->compute_list_begin();
-		rd->compute_list_bind_compute_pipeline(list, global_sdf_pipeline);
-		rd->compute_list_bind_uniform_set(list, set, 0);
-		rd->compute_list_set_push_constant(list, &pc, sizeof(pc));
-		rd->compute_list_dispatch(list, 16, 16, 32); // 64 x 64 x 128
-		rd->compute_list_end();
+		// Quantize Global SDF cascade centers around camera.
+		const float c0_ext = 16.0f;
+		const float c1_ext = 64.0f;
+		const Vector3 c0_center(Math::floor(p_camera_position.x * 2.0f) * 0.5f, Math::floor(p_camera_position.y * 2.0f) * 0.5f, Math::floor(p_camera_position.z * 2.0f) * 0.5f);
+		const Vector3 c1_center(Math::floor(p_camera_position.x * 0.5f) * 2.0f, Math::floor(p_camera_position.y * 0.5f) * 2.0f, Math::floor(p_camera_position.z * 0.5f) * 2.0f);
+
+		LumenSDFUBOData ubo_data = {};
+		ubo_data.cascade0_origin_extent[0] = c0_center.x;
+		ubo_data.cascade0_origin_extent[1] = c0_center.y;
+		ubo_data.cascade0_origin_extent[2] = c0_center.z;
+		ubo_data.cascade0_origin_extent[3] = c0_ext;
+		ubo_data.cascade1_origin_extent[0] = c1_center.x;
+		ubo_data.cascade1_origin_extent[1] = c1_center.y;
+		ubo_data.cascade1_origin_extent[2] = c1_center.z;
+		ubo_data.cascade1_origin_extent[3] = c1_ext;
+		ubo_data.instance_count = active_instance_count;
+		ubo_data.flags = (active_instance_count > 0 ? 1u : 0u) | 2u;
+		ubo_data.brick_count = key_to_brick.size();
+		rd->buffer_update(sdf_ubo, 0, sizeof(ubo_data), &ubo_data);
+
+		// Build 2-cascade Global SDF (64 x 64 x 128).
+		const RID linear_sampler = RendererRD::MaterialStorage::get_singleton()->sampler_rd_get_default(RSE::CANVAS_ITEM_TEXTURE_FILTER_LINEAR, RSE::CANVAS_ITEM_TEXTURE_REPEAT_DISABLED);
+		LocalVector<RD::Uniform> uniforms;
+		{
+			RD::Uniform u;
+			u.uniform_type = RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE;
+			u.binding = 0;
+			u.append_id(linear_sampler);
+			u.append_id(mesh_sdf_atlas);
+			uniforms.push_back(u);
+		}
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 1, instance_buffer));
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_IMAGE, 2, global_sdf));
+
+		RID set = UniformSetCacheRD::get_singleton()->get_cache_vec(global_sdf_shader.version_get_shader(global_sdf_version, 0), 0, uniforms);
+		if (set.is_valid()) {
+			GlobalSDFPushConstant pc = {};
+			for (int i = 0; i < 4; i++) {
+				pc.cascade0_origin_extent[i] = ubo_data.cascade0_origin_extent[i];
+				pc.cascade1_origin_extent[i] = ubo_data.cascade1_origin_extent[i];
+			}
+			pc.instance_count = active_instance_count;
+
+			RD::ComputeListID list = rd->compute_list_begin();
+			rd->compute_list_bind_compute_pipeline(list, global_sdf_pipeline);
+			rd->compute_list_bind_uniform_set(list, set, 0);
+			rd->compute_list_set_push_constant(list, &pc, sizeof(pc));
+			rd->compute_list_dispatch(list, 16, 16, 32); // 64 x 64 x 128
+			rd->compute_list_end();
+		}
+		rd->draw_command_end_label();
 	}
 
-	// Expose a lightweight 2D diagnostic slice of the Global SDF in RenderSceneBuffersRD for readback & visualization.
-	if (p_buffers.is_valid()) {
-		// Stored via LumenSDF::get_global_sdf() for software tracers and Phase 7 debug draw.
+	// Build Heightfield (128x128 R32F) when heightfield-tagged terrain instances exist.
+	heightfield_active = false;
+	hf_y_meta[3] = 0.0f;
+	if (!hf_cands.is_empty()) {
+		AABB merged = hf_cands[0].geom->transformed_aabb;
+		for (uint32_t i = 1; i < hf_cands.size(); i++) {
+			merged.merge_with(hf_cands[i].geom->transformed_aabb);
+		}
+		const Vector2 min_xz(merged.position.x - 0.5f, merged.position.z - 0.5f);
+		const Vector2 size_xz(MAX(merged.size.x + 1.0f, 1.0f), MAX(merged.size.z + 1.0f, 1.0f));
+		hf_origin_inv_size[0] = min_xz.x;
+		hf_origin_inv_size[1] = min_xz.y;
+		hf_origin_inv_size[2] = 1.0f / size_xz.x;
+		hf_origin_inv_size[3] = 1.0f / size_xz.y;
+		hf_y_meta[0] = merged.position.y;
+		hf_y_meta[1] = merged.position.y + merged.size.y;
+		hf_y_meta[2] = float(hf_cands[0].rt_idx);
+
+		rd->draw_command_begin_label("Lumen Heightfield Build");
+		bool first = true;
+		for (const AuxCandidate &hc : hf_cands) {
+			LocalVector<RendererRD::MeshStorage::MeshRTSurfaceInfo> surfaces;
+			uint64_t ver = 0;
+			if (!mesh_storage->mesh_get_rt_surfaces(hc.cand->base, hc.cand->mesh_instance, surfaces, ver) || surfaces.is_empty()) {
+				continue;
+			}
+			const auto &s = surfaces[0];
+			LocalVector<RD::Uniform> ulist;
+			ulist.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 0, s.vertex_buffer));
+			ulist.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 1, s.index_buffer.is_valid() ? s.index_buffer : dummy_storage_buffer));
+			ulist.push_back(RD::Uniform(RD::UNIFORM_TYPE_IMAGE, 2, heightfield_tex));
+			RID hset = UniformSetCacheRD::get_singleton()->get_cache_vec(heightfield_shader.version_get_shader(heightfield_version, 0), 0, ulist);
+			if (hset.is_null()) {
+				continue;
+			}
+			const Transform3D &xf = hc.geom->transform;
+			HeightfieldPushConstant pc = {};
+			for (int r = 0; r < 3; r++) {
+				float *dst = (r == 0) ? pc.xform_0 : (r == 1 ? pc.xform_1 : pc.xform_2);
+				dst[0] = xf.basis.rows[r][0];
+				dst[1] = xf.basis.rows[r][1];
+				dst[2] = xf.basis.rows[r][2];
+				dst[3] = xf.origin[r];
+			}
+			AABB la = s.aabb.has_surface() ? s.aabb : mesh_storage->mesh_get_aabb(hc.cand->base);
+			pc.aabb_min[0] = la.position.x;
+			pc.aabb_min[1] = la.position.y;
+			pc.aabb_min[2] = la.position.z;
+			pc.vertex_count = s.vertex_count;
+			pc.aabb_size[0] = la.size.x;
+			pc.aabb_size[1] = la.size.y;
+			pc.aabb_size[2] = la.size.z;
+			pc.index_count = s.index_count;
+			pc.hf_origin_size[0] = min_xz.x;
+			pc.hf_origin_size[1] = min_xz.y;
+			pc.hf_origin_size[2] = size_xz.x;
+			pc.hf_origin_size[3] = size_xz.y;
+			pc.flags[0] = (s.compressed ? 1u : 0u) | (s.is_index_16 ? 2u : 0u) | (s.index_buffer.is_valid() && s.index_count > 0 ? 4u : 0u) | (first ? 8u : 0u);
+			first = false;
+
+			RD::ComputeListID list = rd->compute_list_begin();
+			rd->compute_list_bind_compute_pipeline(list, heightfield_pipeline);
+			rd->compute_list_bind_uniform_set(list, hset, 0);
+			rd->compute_list_set_push_constant(list, &pc, sizeof(pc));
+			rd->compute_list_dispatch(list, 16, 16, 1); // 128 x 128
+			rd->compute_list_end();
+			heightfield_active = true;
+			hf_y_meta[3] = 1.0f;
+		}
+		rd->draw_command_end_label();
 	}
 
-	rd->draw_command_end_label();
+	// Build Hair/Groom Strand Voxel Density Grid (64x64x64 R16F) when hair-tagged instances exist.
+	hair_voxels_active = false;
+	hair_min_en[3] = 0.0f;
+	if (!hair_cands.is_empty()) {
+		AABB merged = hair_cands[0].geom->transformed_aabb;
+		for (uint32_t i = 1; i < hair_cands.size(); i++) {
+			merged.merge_with(hair_cands[i].geom->transformed_aabb);
+		}
+		const Vector3 pad(0.15f, 0.15f, 0.15f);
+		const Vector3 g_min = merged.position - pad;
+		const Vector3 g_sz(MAX(merged.size.x + 0.3f, 0.5f), MAX(merged.size.y + 0.3f, 0.5f), MAX(merged.size.z + 0.3f, 0.5f));
+		hair_min_en[0] = g_min.x;
+		hair_min_en[1] = g_min.y;
+		hair_min_en[2] = g_min.z;
+		hair_inv_sz[0] = 1.0f / g_sz.x;
+		hair_inv_sz[1] = 1.0f / g_sz.y;
+		hair_inv_sz[2] = 1.0f / g_sz.z;
+		hair_inv_sz[3] = 4.5f; // extinction scale
+
+		rd->draw_command_begin_label("Lumen Hair Voxel Build");
+		bool first = true;
+		for (const AuxCandidate &hc : hair_cands) {
+			LocalVector<RendererRD::MeshStorage::MeshRTSurfaceInfo> surfaces;
+			uint64_t ver = 0;
+			if (!mesh_storage->mesh_get_rt_surfaces(hc.cand->base, hc.cand->mesh_instance, surfaces, ver) || surfaces.is_empty()) {
+				continue;
+			}
+			const auto &s = surfaces[0];
+			LocalVector<RD::Uniform> ulist;
+			ulist.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 0, s.vertex_buffer));
+			ulist.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 1, s.index_buffer.is_valid() ? s.index_buffer : dummy_storage_buffer));
+			ulist.push_back(RD::Uniform(RD::UNIFORM_TYPE_IMAGE, 2, hair_voxel_tex));
+			RID hset = UniformSetCacheRD::get_singleton()->get_cache_vec(hair_voxel_shader.version_get_shader(hair_voxel_version, 0), 0, ulist);
+			if (hset.is_null()) {
+				continue;
+			}
+			const Transform3D &xf = hc.geom->transform;
+			HairVoxelPushConstant pc = {};
+			for (int r = 0; r < 3; r++) {
+				float *dst = (r == 0) ? pc.xform_0 : (r == 1 ? pc.xform_1 : pc.xform_2);
+				dst[0] = xf.basis.rows[r][0];
+				dst[1] = xf.basis.rows[r][1];
+				dst[2] = xf.basis.rows[r][2];
+				dst[3] = xf.origin[r];
+			}
+			AABB la = s.aabb.has_surface() ? s.aabb : mesh_storage->mesh_get_aabb(hc.cand->base);
+			pc.aabb_min[0] = la.position.x;
+			pc.aabb_min[1] = la.position.y;
+			pc.aabb_min[2] = la.position.z;
+			pc.vertex_count = s.vertex_count;
+			pc.aabb_size[0] = la.size.x;
+			pc.aabb_size[1] = la.size.y;
+			pc.aabb_size[2] = la.size.z;
+			pc.index_count = s.index_count;
+			pc.grid_min_radius[0] = g_min.x;
+			pc.grid_min_radius[1] = g_min.y;
+			pc.grid_min_radius[2] = g_min.z;
+			pc.grid_min_radius[3] = 0.06f;
+			pc.grid_size[0] = g_sz.x;
+			pc.grid_size[1] = g_sz.y;
+			pc.grid_size[2] = g_sz.z;
+			pc.flags = (s.compressed ? 1u : 0u) | (s.is_index_16 ? 2u : 0u) | (s.index_buffer.is_valid() && s.index_count > 0 ? 4u : 0u) | (first ? 8u : 0u);
+			first = false;
+
+			RD::ComputeListID list = rd->compute_list_begin();
+			rd->compute_list_bind_compute_pipeline(list, hair_voxel_pipeline);
+			rd->compute_list_bind_uniform_set(list, hset, 0);
+			rd->compute_list_set_push_constant(list, &pc, sizeof(pc));
+			rd->compute_list_dispatch(list, 16, 16, 16); // 64 x 64 x 64
+			rd->compute_list_end();
+			hair_voxels_active = true;
+			hair_min_en[3] = 1.0f;
+		}
+		rd->draw_command_end_label();
+	}
 }

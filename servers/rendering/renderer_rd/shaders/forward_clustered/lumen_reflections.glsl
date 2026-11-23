@@ -71,6 +71,9 @@ layout(set = 0, binding = 20) uniform accelerationStructureEXT tlas;
 
 layout(set = 0, binding = 21, rgba16f) uniform writeonly image2D raw_specular_out;
 layout(set = 0, binding = 22, rgba8) uniform writeonly image2D shading_mode_out;
+layout(set = 0, binding = 23, rgba32f) uniform writeonly image2D far_hit_evidence_out;
+layout(set = 0, binding = 28) uniform usampler2D deferred_props_tex;
+layout(set = 0, binding = 29) uniform sampler2D deferred_material_tex;
 
 vec3 reconstruct_world_pos(ivec2 px, float device_depth, out float out_linear_depth) {
 	vec2 uv = (vec2(px) + 0.5) / vec2(refl_ubo.screen_params.xy);
@@ -222,6 +225,7 @@ void main() {
 	if (inst == 0u) {
 		imageStore(raw_specular_out, px, vec4(0.0));
 		imageStore(shading_mode_out, px, vec4(0.0));
+		imageStore(far_hit_evidence_out, px, vec4(0.0));
 		return;
 	}
 
@@ -229,31 +233,57 @@ void main() {
 	float linear_depth;
 	vec3 world_pos = reconstruct_world_pos(px, depth, linear_depth);
 	vec4 normal_rough = texelFetch(deferred_normal_tex, px, 0);
-	vec3 world_n = normalize((refl_ubo.cam_transform * vec4(normal_rough.xyz, 0.0)).xyz);
+	vec3 view_n = normalize(normal_rough.xyz);
+	vec3 world_n = normalize((refl_ubo.cam_transform * vec4(view_n, 0.0)).xyz);
 	float roughness = clamp(normal_rough.a, 0.01, 1.0);
 	vec3 cam_pos = refl_ubo.cam_transform[3].xyz;
 	vec3 view_dir = normalize(cam_pos - world_pos);
 
+	// Unpack special material BSDF properties (Clearcoat, Anisotropy, Multi-Closure).
+	uint props_x = texelFetch(deferred_props_tex, px, 0).r;
+	vec4 mat_props = texelFetch(deferred_material_tex, px, 0);
+	bool has_clearcoat = (props_x & (1u << 14u)) != 0u;
+	bool has_aniso = (props_x & (1u << 15u)) != 0u;
+	float cc_rough = clamp(float((props_x >> 16u) & 15u) / 15.0, 0.015, 1.0);
+	float cc_strength = float((props_x >> 20u) & 15u) / 15.0;
+	float aniso_val = has_aniso ? clamp(mat_props.a * 2.0 - 1.0, -0.95, 0.95) : 0.0;
+	vec3 world_t = vec3(1.0, 0.0, 0.0);
+	vec3 world_b = vec3(0.0, 1.0, 0.0);
+	if (has_aniso) {
+		vec3 up_v = abs(view_n.z) < 0.999 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
+		vec3 b_t = normalize(cross(up_v, view_n));
+		vec3 b_b = cross(view_n, b_t);
+		float ang = (float((props_x >> 24u) & 255u) / 255.0 - 0.5) * 6.28318530718;
+		vec3 view_t = normalize(b_t * cos(ang) + b_b * sin(ang));
+		world_t = normalize((refl_ubo.cam_transform * vec4(view_t, 0.0)).xyz);
+		world_b = normalize(cross(world_n, world_t));
+	}
+	uint closure_count = has_clearcoat ? 2u : 1u;
+
 	bool use_hit_lighting = (refl_ubo.flags.y >= 1u);
+	bool far_field_enabled = (refl_ubo.flags.x & 128u) != 0u;
 	uint max_bounces = max(1u, refl_ubo.trace_params.z);
 	uint max_refractions = refl_ubo.trace_params.w;
 
 	// High roughness can blend with Screen Probe GI for smooth rough specular without high ray noise.
-	uint spp = (roughness < 0.04) ? 1u : (refl_ubo.flags.z >= 3u ? 2u : 1u);
+	uint spp = (roughness < 0.04 && !has_aniso) ? 1u : (refl_ubo.flags.z >= 3u ? 2u : 1u);
 	vec3 total_spec = vec3(0.0);
 	vec3 mode_diag = vec3(0.0);
 	float avg_hit_t = 0.0;
+	vec4 far_ev = vec4(0.0);
 
 	for (uint s = 0u; s < spp; s++) {
 		vec2 rnd = lumen_rand2(uvec3(uint(px.x), uint(px.y), refl_ubo.trace_params.x * 7u + s * 31u + 19u));
-		vec3 ray_dir = lumen_sample_ggx_reflection(view_dir, world_n, roughness, rnd);
+		vec3 ray_dir = has_aniso
+				? lumen_sample_anisotropic_ggx(view_dir, world_n, world_t, world_b, roughness, aniso_val, rnd)
+				: lumen_sample_ggx_reflection(view_dir, world_n, roughness, rnd);
 		vec3 ray_origin = world_pos + world_n * (0.02 + 0.003 * linear_depth);
 
 		// Primary screen-space reflection trace only when refraction is not needed and single-bounce mirror isn't forced offscreen.
 		vec3 ss_rad;
 		float ss_t;
 		bool ss_hit = false;
-		if (max_bounces <= 1u && max_refractions == 0u) {
+		if (max_bounces <= 1u && max_refractions == 0u && !has_clearcoat) {
 			float ss_max = min(8.0, max(1.5, linear_depth * 0.8));
 			ss_hit = trace_screen_reflection(ray_origin, ray_dir, ss_max, rnd.x, ss_rad, ss_t);
 		}
@@ -274,17 +304,50 @@ void main() {
 #ifdef LUMEN_TRACE_HARDWARE
 		if ((refl_ubo.flags.x & 1u) != 0u) {
 			uint ray_mask = (max_refractions > 0u) ? 0x03u : 0x01u;
+			float near_t_max = far_field_enabled ? 100.0 : 300.0;
 			for (uint step = 0u; step < 12u && bounces_left > 0u; step++) {
 				rayQueryEXT rq;
-				rayQueryInitializeEXT(rq, tlas, gl_RayFlagsOpaqueEXT, ray_mask, ray_origin, 0.015, ray_dir, 300.0);
+				rayQueryInitializeEXT(rq, tlas, gl_RayFlagsOpaqueEXT, ray_mask, ray_origin, 0.015, ray_dir, near_t_max);
 				while (rayQueryProceedEXT(rq)) {
 				}
 				if (rayQueryGetIntersectionTypeEXT(rq, true) != gl_RayQueryCommittedIntersectionTriangleEXT) {
-					vec3 rc_rad;
-					if (sample_world_radiance_cache(ray_origin + ray_dir * 4.0, ray_dir, rc_rad)) {
-						sample_rad += throughput * rc_rad;
-					} else {
-						sample_rad += throughput * eval_sky(ray_dir);
+					// Far-Field dedicated TLAS trace (mask 0x04, 60m..1000m) when near-field misses!
+					bool far_hit = false;
+					if (step == 0u && far_field_enabled) {
+						rayQueryEXT rq_far;
+						rayQueryInitializeEXT(rq_far, tlas, gl_RayFlagsOpaqueEXT, 0x04u, ray_origin, 40.0, ray_dir, 1000.0);
+						while (rayQueryProceedEXT(rq_far)) {
+						}
+						if (rayQueryGetIntersectionTypeEXT(rq_far, true) == gl_RayQueryCommittedIntersectionTriangleEXT) {
+							float ft = rayQueryGetIntersectionTEXT(rq_far, true);
+							uint fidx = rayQueryGetIntersectionInstanceCustomIndexEXT(rq_far, true);
+							LumenRTInstance finst = rt_instances.data[fidx];
+							vec3 fpos = ray_origin + ray_dir * ft;
+							vec3 frad, fradiosity, falb, fnrm, form, fem;
+							if (lumen_sample_surface_cache_full(
+									finst.card_slot, fpos, ray_dir,
+									refl_ubo.screen_params.z, refl_ubo.screen_params.w,
+									radiance_atlas, radiosity_atlas, albedo_atlas, normal_atlas, orm_atlas, emission_atlas, depth_atlas,
+									owners_tex, bounds_tex, frad, fradiosity, falb, fnrm, form, fem)) {
+								sample_rad += throughput * frad;
+							} else {
+								sample_rad += throughput * (finst.emission + finst.albedo * 0.35);
+							}
+							first_t = ft;
+							far_hit = true;
+							// Record UE-style far-hit evidence: r = near miss dist (+100), g = -far_hit_t (negative!), b = proxy idx, a = 1.0
+							far_ev = vec4(near_t_max, -ft, float(fidx), 1.0);
+						} else {
+							far_ev = vec4(near_t_max, 0.0, 0.0, 0.0);
+						}
+					}
+					if (!far_hit) {
+						vec3 rc_rad;
+						if (sample_world_radiance_cache(ray_origin + ray_dir * 4.0, ray_dir, rc_rad)) {
+							sample_rad += throughput * rc_rad;
+						} else {
+							sample_rad += throughput * eval_sky(ray_dir);
+						}
 					}
 					break;
 				}
@@ -444,8 +507,68 @@ void main() {
 	}
 
 	vec3 final_raw = total_spec / float(spp);
+
+	// Clearcoat dual-lobe / multi-closure evaluation: trace crisp upper dielectric coat lobe & combine.
+	if (has_clearcoat && cc_strength > 0.01) {
+		vec2 cc_rnd = lumen_rand2(uvec3(uint(px.x), uint(px.y), refl_ubo.trace_params.x * 13u + 887u));
+		vec3 cc_dir = lumen_sample_ggx_reflection(view_dir, world_n, cc_rough, cc_rnd);
+		vec3 cc_origin = world_pos + world_n * (0.02 + 0.003 * linear_depth);
+		vec3 coat_rad = eval_sky(cc_dir);
+#ifdef LUMEN_TRACE_HARDWARE
+		if ((refl_ubo.flags.x & 1u) != 0u) {
+			rayQueryEXT rq_cc;
+			rayQueryInitializeEXT(rq_cc, tlas, gl_RayFlagsOpaqueEXT, 0x01u, cc_origin, 0.015, cc_dir, 200.0);
+			while (rayQueryProceedEXT(rq_cc)) {
+			}
+			if (rayQueryGetIntersectionTypeEXT(rq_cc, true) == gl_RayQueryCommittedIntersectionTriangleEXT) {
+				float ct = rayQueryGetIntersectionTEXT(rq_cc, true);
+				uint cidx = rayQueryGetIntersectionInstanceCustomIndexEXT(rq_cc, true);
+				LumenRTInstance cinst = rt_instances.data[cidx];
+				vec3 cpos = cc_origin + cc_dir * ct;
+				vec3 crad, cradiosity, calb, cnrm, corm, cem;
+				if (lumen_sample_surface_cache_full(
+						cinst.card_slot, cpos, cc_dir,
+						refl_ubo.screen_params.z, refl_ubo.screen_params.w,
+						radiance_atlas, radiosity_atlas, albedo_atlas, normal_atlas, orm_atlas, emission_atlas, depth_atlas,
+						owners_tex, bounds_tex, crad, cradiosity, calb, cnrm, corm, cem)) {
+					coat_rad = crad;
+				} else {
+					coat_rad = cinst.emission;
+				}
+			}
+		}
+#else
+		{
+			float ct;
+			uint cidx;
+			vec3 cn;
+			bool cg;
+			if (lumen_trace_software_ray(cc_origin, cc_dir, 0.03, 128.0, true, ct, cidx, cn, cg)) {
+				LumenRTInstance cinst = rt_instances.data[cidx];
+				vec3 cpos = cc_origin + cc_dir * ct;
+				vec3 crad, cradiosity, calb, cnrm, corm, cem;
+				if (lumen_sample_surface_cache_full(
+						cinst.card_slot, cpos, cc_dir,
+						refl_ubo.screen_params.z, refl_ubo.screen_params.w,
+						radiance_atlas, radiosity_atlas, albedo_atlas, normal_atlas, orm_atlas, emission_atlas, depth_atlas,
+						owners_tex, bounds_tex, crad, cradiosity, calb, cnrm, corm, cem)) {
+					coat_rad = crad;
+				} else {
+					coat_rad = cinst.emission;
+				}
+			}
+		}
+#endif
+		// Energy-conserving ClearCoatLayerCombine (IOR 1.5 dielectric Fresnel F0 = 0.04).
+		float n_dot_v_cc = max(dot(world_n, view_dir), 0.0);
+		float f_coat = lumen_fresnel_schlick(vec3(0.04), n_dot_v_cc).r * cc_strength;
+		// Weight clearcoat strongly in pre-material specular so both sharp coat & diffuse/aniso base are visible.
+		float coat_mix = clamp(f_coat * 2.5 + 0.35 * cc_strength, 0.0, 0.92);
+		final_raw = mix(final_raw, coat_rad, coat_mix);
+	}
+
 	// Smooth transition to diffuse GI on very rough surfaces (matching UE Lumen rough specular GI).
-	if ((refl_ubo.flags.x & 32u) != 0u && roughness > 0.65) {
+	if ((refl_ubo.flags.x & 32u) != 0u && roughness > 0.65 && !has_clearcoat) {
 		vec4 gi_sample = texelFetch(diffuse_indirect_tex, px, 0);
 		if (gi_sample.a > 0.5) {
 			float blend = smoothstep(0.65, 0.92, roughness);
@@ -454,7 +577,8 @@ void main() {
 	}
 
 	imageStore(raw_specular_out, px, vec4(max(final_raw, vec3(0.0)), avg_hit_t / float(spp)));
-	imageStore(shading_mode_out, px, vec4(clamp(mode_diag / float(spp), 0.0, 1.0), 1.0));
+	imageStore(shading_mode_out, px, vec4(clamp(mode_diag / float(spp), 0.0, 1.0), closure_count >= 2u ? 1.0 : 0.5));
+	imageStore(far_hit_evidence_out, px, far_ev);
 }
 
 #else // MODE_REFLECTION_RESOLVE
@@ -560,24 +684,29 @@ void main() {
 	}
 
 	resolved = max(resolved, vec3(0.0));
+	bool is_front_layer = (refl_ubo.flags.x & 256u) != 0u;
 	imageStore(specular_indirect_out, px, vec4(resolved, 1.0));
-	imageStore(prev_specular_out, px, vec4(resolved, 1.0));
-	imageStore(normal_depth_out, px, vec4(center_n, center_depth));
+	if (!is_front_layer) {
+		imageStore(prev_specular_out, px, vec4(resolved, 1.0));
+		imageStore(normal_depth_out, px, vec4(center_n, center_depth));
+	}
 
 	// Composite pre-material specular radiance via split-sum Environment BRDF into HDR scene color.
 	vec4 alb_met = texelFetch(deferred_albedo_tex, px, 0);
 	float mat_spec = texelFetch(deferred_emission_tex, px, 0).a;
 	float mat_ao = texelFetch(deferred_material_tex, px, 0).r;
-	vec3 f0 = mix(vec3(0.08 * mat_spec), alb_met.rgb, alb_met.a);
+	vec3 f0 = is_front_layer ? vec3(0.04) : mix(vec3(0.08 * mat_spec), alb_met.rgb, alb_met.a);
 	vec3 cam_pos = refl_ubo.cam_transform[3].xyz;
 	vec3 view_dir = normalize(cam_pos - center_pos);
 	float n_dot_v = max(dot(center_n, view_dir), 0.0);
-	vec3 env_brdf = lumen_env_brdf_approx(f0, roughness, n_dot_v);
+	vec3 env_brdf = is_front_layer ? lumen_fresnel_schlick(vec3(0.04), n_dot_v) : lumen_env_brdf_approx(f0, roughness, n_dot_v);
 
 	vec4 scene_col = imageLoad(scene_color_io, px);
-	scene_col.rgb += resolved * env_brdf * mat_ao;
+	scene_col.rgb += resolved * env_brdf * (is_front_layer ? 1.0 : mat_ao);
 	imageStore(scene_color_io, px, scene_col);
-	imageStore(scene_color_copy_out, px, scene_col);
+	if (!is_front_layer) {
+		imageStore(scene_color_copy_out, px, scene_col);
+	}
 }
 
 #endif

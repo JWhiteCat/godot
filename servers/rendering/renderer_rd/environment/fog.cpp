@@ -796,6 +796,11 @@ void Fog::volumetric_fog_update(const VolumetricFogSettings &p_settings, const P
 	}
 
 	bool gi_dependent_sets_valid = fog->sync_gi_dependent_sets_validity();
+	if (fog->last_lumen_translucency_volume != p_settings.lumen_translucency_volume) {
+		fog->sync_gi_dependent_sets_validity(true);
+		gi_dependent_sets_valid = false;
+		fog->last_lumen_translucency_volume = p_settings.lumen_translucency_volume;
+	}
 	if (!fog->copy_uniform_set.is_null() && !RD::get_singleton()->uniform_set_is_valid(fog->copy_uniform_set)) {
 		fog->copy_uniform_set = RID();
 	}
@@ -1002,6 +1007,18 @@ void Fog::volumetric_fog_update(const VolumetricFogSettings &p_settings, const P
 				u.append_id(p_settings.area_light_atlas);
 			}
 
+			uniforms.push_back(u);
+			copy_uniforms.push_back(u);
+		}
+		{
+			RD::Uniform u;
+			u.uniform_type = RD::UNIFORM_TYPE_TEXTURE;
+			u.binding = 22;
+			if (p_settings.lumen_translucency_volume.is_valid()) {
+				u.append_id(p_settings.lumen_translucency_volume);
+			} else {
+				u.append_id(texture_storage->texture_rd_get_default(RendererRD::TextureStorage::DEFAULT_RD_TEXTURE_3D_BLACK));
+			}
 			uniforms.push_back(u);
 			copy_uniforms.push_back(u);
 		}

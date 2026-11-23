@@ -245,6 +245,7 @@ public:
 
 		bool uses_point_size = false;
 		bool deferred_compatible = false;
+		bool lumen_gbuffer_capable = false;
 		bool uses_alpha = false;
 		bool uses_blend_alpha = false;
 		bool uses_alpha_clip = false;

@@ -33,6 +33,8 @@
 #include "core/templates/hash_map.h"
 #include "core/templates/local_vector.h"
 #include "servers/rendering/renderer_rd/shaders/forward_clustered/lumen_global_sdf_build.glsl.gen.h"
+#include "servers/rendering/renderer_rd/shaders/forward_clustered/lumen_hair_voxel_build.glsl.gen.h"
+#include "servers/rendering/renderer_rd/shaders/forward_clustered/lumen_heightfield_build.glsl.gen.h"
 #include "servers/rendering/renderer_rd/shaders/forward_clustered/lumen_mesh_sdf_gen.glsl.gen.h"
 #include "servers/rendering/renderer_rd/storage_rd/render_scene_buffers_rd.h"
 #include "servers/rendering/renderer_scene_render.h"
@@ -91,13 +93,30 @@ class LumenSDF {
 	RID global_sdf_version;
 	RID global_sdf_pipeline;
 
+	LumenHeightfieldBuildShaderRD heightfield_shader;
+	RID heightfield_version;
+	RID heightfield_pipeline;
+
+	LumenHairVoxelBuildShaderRD hair_voxel_shader;
+	RID hair_voxel_version;
+	RID hair_voxel_pipeline;
+
 	RID mesh_sdf_atlas;
 	RID global_sdf;
+	RID heightfield_tex;
+	RID hair_voxel_tex;
 	RID instance_buffer;
 	uint32_t instance_buffer_capacity = 0;
 	uint32_t active_instance_count = 0;
 	RID sdf_ubo;
 	RID dummy_storage_buffer;
+
+	float hf_origin_inv_size[4] = {};
+	float hf_y_meta[4] = {};
+	float hair_min_en[4] = {};
+	float hair_inv_sz[4] = {};
+	bool heightfield_active = false;
+	bool hair_voxels_active = false;
 
 	LocalVector<BrickSlot> bricks;
 	HashMap<RID, uint32_t> key_to_brick;
@@ -110,16 +129,26 @@ public:
 
 	RID get_mesh_sdf_atlas() const { return mesh_sdf_atlas; }
 	RID get_global_sdf() const { return global_sdf; }
+	RID get_heightfield_tex() const { return heightfield_tex; }
+	RID get_hair_voxel_tex() const { return hair_voxel_tex; }
 	RID get_instance_buffer() const { return instance_buffer; }
 	RID get_sdf_ubo() const { return sdf_ubo; }
 	uint32_t get_instance_count() const { return active_instance_count; }
 	uint32_t get_resident_brick_count() const { return key_to_brick.size(); }
+	bool has_heightfield() const { return heightfield_active; }
+	bool has_hair_voxels() const { return hair_voxels_active; }
+	const float *get_hf_origin_inv_size() const { return hf_origin_inv_size; }
+	const float *get_hf_y_meta() const { return hf_y_meta; }
+	const float *get_hair_min_en() const { return hair_min_en; }
+	const float *get_hair_inv_sz() const { return hair_inv_sz; }
 
 	void update(
 			const Ref<RenderSceneBuffersRD> &p_buffers,
 			const Vector<RendererSceneRender::SurfaceCacheCandidate> &p_instances,
 			const Vector3 &p_camera_position,
-			uint64_t p_frame);
+			uint64_t p_frame,
+			bool p_build_sdf = true,
+			bool p_build_heightfield = true);
 };
 
 } // namespace RendererSceneRenderImplementation

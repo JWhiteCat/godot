@@ -294,12 +294,12 @@ void RenderForwardClustered::update_surface_cache(const Ref<RenderSceneBuffers> 
 		}
 		const RSE::EnvironmentLumenTracingMode tracing_mode = environment_get_lumen_tracing_mode(p_environment);
 		const bool want_hw = (tracing_mode != RSE::ENV_LUMEN_TRACING_SOFTWARE) && lumen_scene_rt->is_supported();
-		lumen_scene_rt->update(p_instances, cache, p_lights, is_using_physical_light_units(), frame, want_hw);
-		if (!want_hw || !lumen_scene_rt->has_valid_tlas()) {
-			if (!lumen_sdf) {
-				lumen_sdf = memnew(LumenSDF);
-			}
-			lumen_sdf->update(rb, p_instances, p_camera_position, frame);
+		lumen_scene_rt->update(p_instances, cache, p_camera_position, p_lights, is_using_physical_light_units(), frame, want_hw);
+		if (!lumen_sdf) {
+			lumen_sdf = memnew(LumenSDF);
 		}
+		const bool need_sdf = !want_hw || !lumen_scene_rt->has_valid_tlas();
+		const bool build_hf = environment_get_lumen_heightfield_enabled(p_environment);
+		lumen_sdf->update(rb, p_instances, p_camera_position, frame, need_sdf, build_hf);
 	}
 }

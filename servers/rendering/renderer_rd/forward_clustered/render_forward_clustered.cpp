@@ -354,10 +354,17 @@ void RenderForwardClustered::_render_list_template(RenderingDevice::DrawListID p
 	for (uint32_t i = p_from_element; i < p_to_element; i++) {
 		const GeometryInstanceSurfaceDataCache *surf = p_params->elements[i];
 		const RenderElementInfo &element_info = p_params->element_info[i];
-		if (p_pass_mode == PASS_MODE_GBUFFER || p_params->skip_deferred) {
+		if (p_pass_mode == PASS_MODE_GBUFFER && p_params->lumen_front_layer) {
+			if (!surf->shader->lumen_gbuffer_capable) {
+				continue;
+			}
+		} else if (p_pass_mode == PASS_MODE_GBUFFER || p_params->skip_deferred) {
 			const bool eligible = surf->shader->deferred_compatible && !element_info.uses_lightmap && !element_info.uses_forward_gi &&
 					!surf->color_pass_inclusion_mask && (surf->flags & GeometryInstanceSurfaceDataCache::FLAG_PASS_OPAQUE);
 			if (eligible == p_params->skip_deferred) {
+				continue;
+			}
+			if (p_pass_mode == PASS_MODE_GBUFFER && p_params->skip_deferred && !surf->shader->lumen_gbuffer_capable) {
 				continue;
 			}
 		}
@@ -1401,6 +1408,9 @@ void RenderForwardClustered::_update_volumetric_fog(Ref<RenderSceneBuffersRD> p_
 		settings.area_light_atlas = RendererRD::TextureStorage::get_singleton()->area_light_atlas_get_texture();
 		settings.directional_shadow_depth = RendererRD::LightStorage::get_singleton()->directional_shadow_get_texture();
 		settings.directional_light_buffer = RendererRD::LightStorage::get_singleton()->get_directional_light_buffer();
+		if (environment_uses_lumen(p_environment) && environment_get_lumen_gi_enabled(p_environment) && p_render_buffers->has_texture(SNAME("lumen_gi"), SNAME("translucency_volume"))) {
+			settings.lumen_translucency_volume = p_render_buffers->get_texture(SNAME("lumen_gi"), SNAME("translucency_volume"));
+		}
 
 		settings.vfog = fog;
 		settings.cluster_builder = rb_data->cluster_builder;
@@ -1808,6 +1818,90 @@ bool RenderForwardClustered::_render_deferred_opaque(RenderSceneBuffersRD *p_buf
 	return true;
 }
 
+void RenderForwardClustered::_render_lumen_special_gbuffer(RenderSceneBuffersRD *p_buffers, RenderListParameters &p_params, const Rect2i &p_region) {
+	if (!p_buffers->has_texture(SNAME("lumen_deferred"), SNAME("depth"))) {
+		return;
+	}
+	static const StringName names[8] = {
+		SNAME("albedo_metallic"),
+		SNAME("normal_roughness"),
+		SNAME("emission_specular"),
+		SNAME("material"),
+		SNAME("depth"),
+		SNAME("instance"),
+		SNAME("velocity"),
+		SNAME("instance_properties"),
+	};
+	RID textures[8];
+	for (int i = 0; i < 8; i++) {
+		textures[i] = p_buffers->get_texture(SNAME("lumen_deferred"), names[i]);
+		if (textures[i].is_null()) {
+			return;
+		}
+	}
+	RID gbuffer_fb = FramebufferCacheRD::get_singleton()->get_cache(textures[0], textures[1], textures[2], textures[3], textures[4], textures[5], textures[6], textures[7], p_buffers->get_depth_texture());
+	if (gbuffer_fb.is_null()) {
+		return;
+	}
+	RenderListParameters special = p_params;
+	special.pass_mode = PASS_MODE_GBUFFER;
+	special.skip_deferred = true;
+	special.lumen_front_layer = false;
+	_render_list_with_draw_list(&special, gbuffer_fb, RD::DRAW_DEFAULT_ALL, {}, 0.0f, 0u, p_region);
+}
+
+bool RenderForwardClustered::_render_lumen_front_layer_gbuffer(RenderSceneBuffersRD *p_buffers, RenderListParameters &p_params, const Rect2i &p_region) {
+	if (p_params.element_count <= 0) {
+		return false;
+	}
+	RD *rd = RD::get_singleton();
+	scene_shader.shader.enable_group(SceneShaderForwardClustered::SHADER_GROUP_DEFERRED);
+	static const struct {
+		StringName name;
+		RD::DataFormat format;
+	} attachments[] = {
+		{ SNAME("albedo_metallic"), RD::DATA_FORMAT_R16G16B16A16_SFLOAT },
+		{ SNAME("normal_roughness"), RD::DATA_FORMAT_R16G16B16A16_SFLOAT },
+		{ SNAME("emission_specular"), RD::DATA_FORMAT_R16G16B16A16_SFLOAT },
+		{ SNAME("material"), RD::DATA_FORMAT_R8G8B8A8_UNORM },
+		{ SNAME("depth"), RD::DATA_FORMAT_R32_SFLOAT },
+		{ SNAME("instance"), RD::DATA_FORMAT_R32_UINT },
+		{ SNAME("velocity"), RD::DATA_FORMAT_R16G16_SFLOAT },
+		{ SNAME("instance_properties"), RD::DATA_FORMAT_R32G32_UINT },
+	};
+	RID textures[8];
+	for (int i = 0; i < 8; i++) {
+		textures[i] = p_buffers->create_texture(SNAME("lumen_front_layer"), attachments[i].name, attachments[i].format, RD::TEXTURE_USAGE_SAMPLING_BIT | RD::TEXTURE_USAGE_COLOR_ATTACHMENT_BIT | RD::TEXTURE_USAGE_CAN_COPY_FROM_BIT);
+		if (textures[i].is_null()) {
+			return false;
+		}
+	}
+	const RID opaque_depth = p_buffers->get_depth_texture();
+	RD::TextureFormat df = rd->texture_get_format(opaque_depth);
+	df.usage_bits = RD::TEXTURE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | RD::TEXTURE_USAGE_CAN_COPY_TO_BIT | RD::TEXTURE_USAGE_SAMPLING_BIT;
+	const RID fl_depth_buf = p_buffers->create_texture_from_format(SNAME("lumen_front_layer"), SNAME("depth_buffer"), df);
+	if (fl_depth_buf.is_null()) {
+		return false;
+	}
+	// Seed front-layer depth buffer from opaque scene depth so occluded transparent surfaces are rejected,
+	// while the closest front-most glass/water layer wins the reverse-Z GREATER_OR_EQUAL depth test!
+	rd->texture_copy(opaque_depth, fl_depth_buf, Vector3(), Vector3(), Vector3(df.width, df.height, 1), 0, 0, 0, 0);
+
+	RID fl_fb = FramebufferCacheRD::get_singleton()->get_cache(textures[0], textures[1], textures[2], textures[3], textures[4], textures[5], textures[6], textures[7], fl_depth_buf);
+	if (fl_fb.is_null()) {
+		return false;
+	}
+	RenderListParameters fl_params = p_params;
+	fl_params.pass_mode = PASS_MODE_GBUFFER;
+	fl_params.skip_deferred = false;
+	fl_params.lumen_front_layer = true;
+	Vector<Color> clear;
+	clear.resize(8);
+	clear.fill(Color(0, 0, 0, 0));
+	_render_list_with_draw_list(&fl_params, fl_fb, RD::DRAW_CLEAR_COLOR_ALL, clear, 0.0f, 0u, p_region);
+	return true;
+}
+
 void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Color &p_default_bg_color) {
 	scene_state.used_uniform_buffer_count = 0;
 
@@ -2073,7 +2167,7 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
 		}
 	}
 
-	bool using_sss = rb_data.is_valid() && !is_reflection_probe && scene_state.used_sss && ss_effects->sss_get_quality() != RSE::SUB_SURFACE_SCATTERING_QUALITY_DISABLED;
+	bool using_sss = rb_data.is_valid() && !is_reflection_probe && !lumen_env_active && scene_state.used_sss && ss_effects->sss_get_quality() != RSE::SUB_SURFACE_SCATTERING_QUALITY_DISABLED;
 
 	if (using_sss && p_render_data->transparent_bg) {
 		WARN_PRINT_ONCE("Sub-surface scattering is not supported in viewports with a transparent background. Disabling SSS in transparent viewport.");
@@ -2236,6 +2330,9 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
 
 	bool using_ssao = depth_pre_pass && !is_reflection_probe && p_render_data->environment.is_valid() && environment_get_ssao_enabled(p_render_data->environment);
 
+	LumenReflectionParams lumen_fl_rp;
+	bool lumen_fl_ready = false;
+
 	if (depth_pre_pass) { //depth pre pass
 		bool needs_pre_resolve = _needs_post_prepass_render(p_render_data, using_sdfgi || using_voxelgi);
 		if (needs_pre_resolve) {
@@ -2351,6 +2448,8 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
 				_render_list_with_draw_list(&render_list_params, opaque_framebuffer, RD::DRAW_DEFAULT_ALL, {}, 0.0f, 0u, p_render_data->render_region);
 
 				if (lumen_env_active && lumen_scene_rt) {
+					_render_lumen_special_gbuffer(rb.ptr(), render_list_params, p_render_data->render_region);
+
 					RENDER_TIMESTAMP("Lumen Dynamic GI");
 					if (!lumen_gi) {
 						lumen_gi = memnew(LumenGI);
@@ -2369,6 +2468,8 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
 					gp.screen_traces_enabled = environment_get_lumen_screen_traces_enabled(env);
 					gp.radiosity_enabled = environment_get_lumen_radiosity_enabled(env);
 					gp.radiance_cache_enabled = environment_get_lumen_radiance_cache_enabled(env);
+					gp.far_field_enabled = environment_get_lumen_far_field_enabled(env);
+					gp.heightfield_enabled = environment_get_lumen_heightfield_enabled(env);
 
 					const RSE::EnvironmentBG env_bg = environment_get_background(env);
 					const RSE::EnvironmentAmbientSource amb_src = environment_get_ambient_source(env);
@@ -2409,6 +2510,7 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
 						rp.use_sky_octmap = gp.use_sky_octmap;
 						rp.screen_traces_enabled = gp.screen_traces_enabled;
 						rp.radiance_cache_enabled = gp.radiance_cache_enabled;
+						rp.far_field_enabled = gp.far_field_enabled;
 						rp.lighting_mode = environment_get_lumen_reflection_lighting_mode(env);
 						rp.quality = gp.quality;
 						rp.max_bounces = environment_get_lumen_reflection_max_bounces(env);
@@ -2422,6 +2524,8 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
 						rp.cam_transform = gp.cam_transform;
 						rp.cam_projection = gp.cam_projection;
 						lumen_reflections->render(rb, rb_data->lumen_reflection_state, rb_data->lumen_gi_state, *lumen_scene_rt, lumen_sdf, rp);
+						lumen_fl_rp = rp;
+						lumen_fl_ready = true;
 					}
 				}
 			} else {
@@ -2632,6 +2736,13 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
 		RID alpha_framebuffer = rb_data.is_valid() ? rb_data->get_color_pass_fb(transparent_color_pass_flags) : color_only_framebuffer;
 		RenderListParameters render_list_params(render_list[RENDER_LIST_ALPHA].elements.ptr(), render_list[RENDER_LIST_ALPHA].element_info.ptr(), render_list[RENDER_LIST_ALPHA].elements.size(), reverse_cull, PASS_MODE_COLOR, transparent_color_pass_flags, rb_data.is_null(), p_render_data->directional_light_soft_shadows, rp_uniform_set, get_debug_draw_mode() == RSE::VIEWPORT_DEBUG_DRAW_WIREFRAME, Vector2(), p_render_data->scene_data->lod_distance_multiplier, p_render_data->scene_data->screen_mesh_lod_threshold, p_render_data->scene_data->view_count, 0, base_specialization);
 		_render_list_with_draw_list(&render_list_params, alpha_framebuffer, RD::DRAW_DEFAULT_ALL, Vector<Color>(), 0.0f, 0u, p_render_data->render_region);
+
+		if (lumen_fl_ready && lumen_reflections && lumen_scene_rt && render_list[RENDER_LIST_ALPHA].elements.size() > 0) {
+			if (_render_lumen_front_layer_gbuffer(rb.ptr(), render_list_params, p_render_data->render_region)) {
+				RENDER_TIMESTAMP("Lumen Front Layer & Water Reflections");
+				lumen_reflections->render_front_layer(rb, rb_data->lumen_gi_state, *lumen_scene_rt, lumen_sdf, lumen_fl_rp);
+			}
+		}
 	}
 
 	RD::get_singleton()->draw_command_end_label();

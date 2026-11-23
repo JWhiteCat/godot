@@ -3261,9 +3261,57 @@ void fragment_shader(in SceneData scene_data) {
 #ifdef DIFFUSE_BURLEY
 	deferred_material.b = 1.0;
 #endif
+	uint lumen_props_x = instance_flags;
+	bool has_lumen_special = false;
+	float special_param = 0.0;
+	if (sss_strength > 0.001) {
+		has_lumen_special = true;
+		lumen_props_x = (lumen_props_x & 0x0FFFu) | (1u << 13u);
+		special_param = clamp(sss_strength, 0.0, 1.0);
+	}
+#if defined(LIGHT_BACKLIGHT_USED) || defined(LIGHT_CLEARCOAT_USED) || defined(LIGHT_ANISOTROPY_USED)
+	// Special forward-rendered opaque materials write their extended Lumen BSDF parameters
+	// in the post-direct-lighting Lumen G-buffer pass (never read by MODE_DEFERRED_LIGHTING).
+	if (!has_lumen_special) {
+		lumen_props_x &= 0x0FFFu;
+		has_lumen_special = true;
+	}
+#ifdef LIGHT_BACKLIGHT_USED
+	float bl_luma = max(backlight.r, max(backlight.g, backlight.b));
+	if (bl_luma > 0.001) {
+		lumen_props_x |= (1u << 12u);
+		special_param = max(special_param, clamp(bl_luma, 0.0, 1.0));
+	}
+#endif
+#ifdef LIGHT_CLEARCOAT_USED
+	if (clearcoat > 0.001) {
+		lumen_props_x |= (1u << 14u);
+		uint cc_r = uint(clamp(round(clearcoat_roughness * 15.0), 0.0, 15.0));
+		uint cc_s = uint(clamp(round(clearcoat * 15.0), 0.0, 15.0));
+		lumen_props_x |= (cc_r << 16u) | (cc_s << 20u);
+	}
+#endif
+#ifdef LIGHT_ANISOTROPY_USED
+	if (abs(anisotropy) > 0.01) {
+		lumen_props_x |= (1u << 15u);
+		vec3 n_v = normalize(normal);
+		vec3 up_v = abs(n_v.z) < 0.999 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
+		vec3 b_t = normalize(cross(up_v, n_v));
+		vec3 b_b = cross(n_v, b_t);
+		vec3 t_v = normalize(tangent);
+		float ang = atan(dot(t_v, b_b), dot(t_v, b_t)); // [-PI, PI]
+		uint ang_q = uint(clamp(round((ang / 6.28318530718 + 0.5) * 255.0), 0.0, 255.0));
+		lumen_props_x |= (ang_q << 24u);
+		special_param = clamp(anisotropy * 0.5 + 0.5, 0.0, 1.0);
+	}
+#endif
+#endif
+	if (has_lumen_special) {
+		deferred_material.a = special_param;
+	}
 	deferred_depth = gl_FragCoord.z;
 	deferred_instance = instance_index + 1u;
-	deferred_instance_properties = uvec2(instance_flags, instance_layer_mask);
+	deferred_instance_properties = uvec2(lumen_props_x, instance_layer_mask);
 #endif
 }
 

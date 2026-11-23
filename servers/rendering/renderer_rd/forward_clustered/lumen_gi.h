@@ -37,9 +37,11 @@
 #include "servers/rendering/renderer_rd/shaders/forward_clustered/lumen_card_radiosity.glsl.gen.h"
 #include "servers/rendering/renderer_rd/shaders/forward_clustered/lumen_gi_integrate.glsl.gen.h"
 #include "servers/rendering/renderer_rd/shaders/forward_clustered/lumen_radiance_cache.glsl.gen.h"
+#include "servers/rendering/renderer_rd/shaders/forward_clustered/lumen_restir_gather.glsl.gen.h"
 #include "servers/rendering/renderer_rd/shaders/forward_clustered/lumen_screen_probe_filter.glsl.gen.h"
 #include "servers/rendering/renderer_rd/shaders/forward_clustered/lumen_screen_probe_trace.glsl.gen.h"
 #include "servers/rendering/renderer_rd/shaders/forward_clustered/lumen_short_range_ao.glsl.gen.h"
+#include "servers/rendering/renderer_rd/shaders/forward_clustered/lumen_translucency_volume.glsl.gen.h"
 #include "servers/rendering/renderer_rd/storage_rd/render_scene_buffers_rd.h"
 
 namespace RendererSceneRenderImplementation {
@@ -55,6 +57,7 @@ struct LumenGIState {
 	bool history_valid = false;
 	bool card_history_valid = false;
 	bool rc_history_valid = false;
+	bool tv_history_valid = false;
 };
 
 struct LumenGIParams {
@@ -70,6 +73,8 @@ struct LumenGIParams {
 	bool screen_traces_enabled = true;
 	bool radiosity_enabled = true;
 	bool radiance_cache_enabled = true;
+	bool far_field_enabled = true;
+	bool heightfield_enabled = true;
 	Color sky_color = Color(0, 0, 0);
 	float sky_energy = 0.0f;
 	float radiance_border_size = 0.0f;
@@ -89,6 +94,12 @@ class LumenGI {
 	enum {
 		INTEGRATE_MODE_TEMPORAL = 0,
 		INTEGRATE_MODE_SPATIAL_COMPOSITE = 1,
+		INTEGRATE_MODE_IRRADIANCE_FIELD = 2,
+	};
+
+	enum {
+		RESTIR_MODE_TEMPORAL = 0,
+		RESTIR_MODE_SPATIAL = 1,
 	};
 
 	LumenCardRadiosityShaderRD card_radiosity_shader;
@@ -98,6 +109,10 @@ class LumenGI {
 	LumenRadianceCacheShaderRD radiance_cache_shader;
 	RID radiance_cache_version;
 	RID radiance_cache_pipeline[2];
+
+	LumenTranslucencyVolumeShaderRD translucency_volume_shader;
+	RID translucency_volume_version;
+	RID translucency_volume_pipeline[2];
 
 	LumenScreenProbeTraceShaderRD probe_trace_shader;
 	RID probe_trace_version;
@@ -111,9 +126,13 @@ class LumenGI {
 	RID short_range_ao_version;
 	RID short_range_ao_pipeline[2];
 
+	LumenRestirGatherShaderRD restir_gather_shader;
+	RID restir_gather_version;
+	RID restir_gather_pipeline[2];
+
 	LumenGiIntegrateShaderRD gi_integrate_shader;
 	RID gi_integrate_version;
-	RID gi_integrate_pipeline[2];
+	RID gi_integrate_pipeline[3];
 
 	RID ubo;
 	bool hw_supported = false;

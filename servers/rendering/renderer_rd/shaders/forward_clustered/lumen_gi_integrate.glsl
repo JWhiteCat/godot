@@ -35,6 +35,17 @@ layout(set = 0, binding = 10) uniform sampler2D short_range_ao_tex;
 layout(set = 0, binding = 11) uniform sampler2D prev_gi_tex;
 layout(set = 0, binding = 12) uniform sampler2D prev_normal_depth_tex;
 layout(set = 0, binding = 14, rgba16f) uniform writeonly image2D raw_gi_out;
+#elif defined(MODE_INTEGRATE_IRRADIANCE_FIELD)
+layout(set = 0, binding = 2) uniform sampler2D deferred_normal_tex;
+layout(set = 0, binding = 4) uniform sampler2D deferred_depth_tex;
+layout(set = 0, binding = 5) uniform usampler2D deferred_instance_tex;
+layout(set = 0, binding = 6) uniform sampler2D deferred_velocity_tex;
+layout(set = 0, binding = 7) uniform sampler2D world_radiance_cache;
+layout(set = 0, binding = 10) uniform sampler2D short_range_ao_tex;
+layout(set = 0, binding = 11) uniform sampler2D prev_gi_tex;
+layout(set = 0, binding = 12) uniform sampler2D prev_normal_depth_tex;
+layout(set = 0, binding = 14, rgba16f) uniform writeonly image2D raw_gi_out;
+layout(set = 0, binding = 19) uniform usampler2D deferred_props_tex;
 #else
 layout(set = 0, binding = 1) uniform sampler2D deferred_albedo_tex;
 layout(set = 0, binding = 2) uniform sampler2D deferred_normal_tex;
@@ -46,6 +57,9 @@ layout(set = 0, binding = 15, rgba16f) uniform writeonly image2D diffuse_indirec
 layout(set = 0, binding = 16, rgba16f) uniform writeonly image2D normal_depth_out;
 layout(set = 0, binding = 17, rgba16f) uniform image2D scene_color_io;
 layout(set = 0, binding = 18, rgba16f) uniform writeonly image2D scene_color_copy_out;
+layout(set = 0, binding = 19) uniform usampler2D deferred_props_tex;
+layout(set = 0, binding = 20, rgba16f) uniform writeonly image2D foliage_backface_out;
+layout(set = 0, binding = 21) uniform sampler2D world_radiance_cache;
 #endif
 
 vec3 reconstruct_world(ivec2 px, out float linear_depth) {
@@ -159,7 +173,130 @@ void main() {
 	imageStore(raw_gi_out, px, vec4(max(out_gi, vec3(0.0)), history_len));
 }
 
+#elif defined(MODE_INTEGRATE_IRRADIANCE_FIELD)
+
+vec3 integrate_world_irradiance(vec3 world_pos, vec3 sample_n) {
+	for (int c = 0; c < 2; c++) {
+		vec4 orig_cell = c == 0 ? lumen_ubo.cascade0_origin_cell : lumen_ubo.cascade1_origin_cell;
+		float cell = orig_cell.w;
+		if (cell <= 0.0) {
+			continue;
+		}
+		vec3 grid_min = round(orig_cell.xyz / cell) - vec3(8.0, 4.0, 8.0);
+		vec3 local = world_pos / cell - grid_min - 0.5;
+		if (all(greaterThanEqual(local, vec3(0.0))) && all(lessThan(local, vec3(15.0, 7.0, 15.0)))) {
+			ivec3 base = clamp(ivec3(floor(local)), ivec3(0), ivec3(14, 6, 14));
+			vec3 f = clamp(local - vec3(base), vec3(0.0), vec3(1.0));
+			vec3 irr_accum = vec3(0.0);
+			float pw_sum = 0.0;
+			for (int dz = 0; dz <= 1; dz++) {
+				for (int dy = 0; dy <= 1; dy++) {
+					for (int dx = 0; dx <= 1; dx++) {
+						ivec3 gp = base + ivec3(dx, dy, dz);
+						float trilin = (dx == 0 ? (1.0 - f.x) : f.x) * (dy == 0 ? (1.0 - f.y) : f.y) * (dz == 0 ? (1.0 - f.z) : f.z);
+						vec3 probe_world = (grid_min + vec3(gp) + 0.5) * cell;
+						float vis_w = smoothstep(-0.2, 0.3, dot(normalize(probe_world - world_pos + vec3(1e-5)), sample_n));
+						float pw = max(trilin * (0.2 + 0.8 * vis_w), 0.001);
+						uint pidx = uint((gp.z * 8 + gp.y) * 16 + gp.x);
+						ivec2 ptile = ivec2(int(pidx % 64u), int(pidx / 64u) + c * 32);
+						vec3 p_irr = vec3(0.0);
+						float cw_sum = 0.0;
+						for (int oy = 0; oy < 8; oy += 2) {
+							for (int ox = 0; ox < 8; ox += 2) {
+								vec3 dir = lumen_oct_decode((vec2(ox, oy) + 1.0) / 8.0);
+								float nd = max(dot(dir, sample_n), 0.0);
+								if (nd > 0.0) {
+									vec3 r = texelFetch(world_radiance_cache, ptile * 8 + ivec2(ox, oy), 0).rgb;
+									p_irr += r * nd;
+									cw_sum += nd;
+								}
+							}
+						}
+						if (cw_sum > 0.0) {
+							irr_accum += (p_irr / cw_sum) * pw;
+							pw_sum += pw;
+						}
+					}
+				}
+			}
+			if (pw_sum > 0.0) {
+				return irr_accum / pw_sum;
+			}
+		}
+	}
+	return vec3(0.0);
+}
+
+void main() {
+	ivec2 px = ivec2(gl_GlobalInvocationID.xy);
+	ivec2 screen_size = ivec2(lumen_ubo.screen_probe_size.xy);
+	if (any(greaterThanEqual(px, screen_size))) {
+		return;
+	}
+	uint inst = texelFetch(deferred_instance_tex, px, 0).r;
+	if (inst == 0u) {
+		imageStore(raw_gi_out, px, vec4(0.0));
+		return;
+	}
+
+	float linear_depth;
+	vec3 world_pos = reconstruct_world(px, linear_depth);
+	vec3 view_n = texelFetch(deferred_normal_tex, px, 0).xyz;
+	vec3 world_n = normalize((lumen_ubo.cam_transform * vec4(view_n, 0.0)).xyz);
+
+	// World-Space Irradiance Field Gather (bypassing Screen Probes).
+	vec3 cur_gi = integrate_world_irradiance(world_pos + world_n * 0.15, world_n);
+	if ((lumen_ubo.flags.x & 64u) != 0u) {
+		float srao = texelFetch(short_range_ao_tex, px, 0).w;
+		cur_gi *= mix(1.0, srao, 0.75);
+	}
+	cur_gi *= lumen_ubo.sky_params.z;
+
+	vec3 out_gi = cur_gi;
+	float history_len = 1.0;
+	if ((lumen_ubo.flags.x & 128u) == 0u) {
+		vec2 uv = (vec2(px) + 0.5) / vec2(screen_size);
+		vec2 vel = texelFetch(deferred_velocity_tex, px, 0).rg;
+		vec2 prev_uv = uv + vel;
+		if (all(greaterThanEqual(prev_uv, vec2(0.0))) && all(lessThanEqual(prev_uv, vec2(1.0)))) {
+			vec4 prev_nd = textureLod(prev_normal_depth_tex, prev_uv, 0.0);
+			if (prev_nd.w > 0.0 && abs(prev_nd.w - linear_depth) < 0.06 * linear_depth + 0.03 && dot(prev_nd.xyz, world_n) > 0.85) {
+				vec4 prev_gi = textureLod(prev_gi_tex, prev_uv, 0.0);
+				out_gi = mix(prev_gi.rgb, cur_gi, 0.2);
+				history_len = min(prev_gi.w + 1.0, 32.0);
+			}
+		}
+	}
+	imageStore(raw_gi_out, px, vec4(max(out_gi, vec3(0.0)), history_len));
+}
+
 #else // MODE_SPATIAL_AND_COMPOSITE
+
+vec3 sample_backface_irradiance(vec3 world_pos, vec3 back_n) {
+	vec4 orig_cell = lumen_ubo.cascade0_origin_cell;
+	float cell = orig_cell.w;
+	if (cell <= 0.0) {
+		return vec3(0.0);
+	}
+	vec3 grid_min = round(orig_cell.xyz / cell) - vec3(8.0, 4.0, 8.0);
+	vec3 local = (world_pos + back_n * 0.25) / cell - grid_min - 0.5;
+	ivec3 base = clamp(ivec3(round(local)), ivec3(0), ivec3(15, 7, 15));
+	uint pidx = uint((base.z * 8 + base.y) * 16 + base.x);
+	ivec2 ptile = ivec2(int(pidx % 64u), int(pidx / 64u));
+	vec3 accum = vec3(0.0);
+	float wsum = 0.0;
+	for (int oy = 0; oy < 8; oy += 2) {
+		for (int ox = 0; ox < 8; ox += 2) {
+			vec3 dir = lumen_oct_decode((vec2(ox, oy) + 1.0) / 8.0);
+			float nd = max(dot(dir, back_n), 0.0);
+			if (nd > 0.0) {
+				accum += texelFetch(world_radiance_cache, ptile * 8 + ivec2(ox, oy), 0).rgb * nd;
+				wsum += nd;
+			}
+		}
+	}
+	return wsum > 0.0 ? (accum / wsum) : vec3(0.0);
+}
 
 void main() {
 	ivec2 px = ivec2(gl_GlobalInvocationID.xy);
@@ -170,6 +307,7 @@ void main() {
 	uint inst = texelFetch(deferred_instance_tex, px, 0).r;
 	if (inst == 0u) {
 		imageStore(diffuse_indirect_out, px, vec4(0.0));
+		imageStore(foliage_backface_out, px, vec4(0.0));
 		imageStore(normal_depth_out, px, vec4(0.0));
 		imageStore(scene_color_copy_out, px, imageLoad(scene_color_io, px));
 		return;
@@ -216,10 +354,28 @@ void main() {
 	imageStore(diffuse_indirect_out, px, vec4(final_gi, 1.0));
 	imageStore(normal_depth_out, px, vec4(center_n, center_depth));
 
-	// Composite diffuse indirect into HDR scene color buffer.
+	// Evaluate special material diffuse indirect models (Two-Sided Foliage Backface & Subsurface Scattering).
+	uint props_x = texelFetch(deferred_props_tex, px, 0).r;
+	vec4 mat_props = texelFetch(deferred_material_tex, px, 0);
 	vec4 alb_met = texelFetch(deferred_albedo_tex, px, 0);
-	float mat_ao = texelFetch(deferred_material_tex, px, 0).r;
-	vec3 diffuse_contrib = final_gi * alb_met.rgb * (1.0 - alb_met.a) * mat_ao;
+	float mat_ao = mat_props.r;
+
+	vec3 backface_gi = vec3(0.0);
+	bool is_foliage = (props_x & (1u << 12u)) != 0u;
+	bool is_sss = (props_x & (1u << 13u)) != 0u;
+	if (is_foliage) {
+		backface_gi = sample_backface_irradiance(center_pos, -center_n) * lumen_ubo.sky_params.z * mat_props.a;
+	}
+	imageStore(foliage_backface_out, px, vec4(backface_gi, is_foliage ? 1.0 : 0.0));
+
+	vec3 diffuse_contrib = (final_gi + backface_gi) * alb_met.rgb * (1.0 - alb_met.a) * mat_ao;
+	if (is_sss) {
+		// Soft subsurface spherical wrap scatter for skin/translucent dielectric materials.
+		vec3 wrap_gi = sample_backface_irradiance(center_pos, -center_n) * lumen_ubo.sky_params.z;
+		vec3 sss_tint = vec3(1.0, 0.42, 0.24);
+		diffuse_contrib += wrap_gi * alb_met.rgb * sss_tint * mat_props.a * 0.45 * mat_ao;
+	}
+
 	vec4 scene_col = imageLoad(scene_color_io, px);
 	scene_col.rgb += diffuse_contrib;
 	imageStore(scene_color_io, px, scene_col);

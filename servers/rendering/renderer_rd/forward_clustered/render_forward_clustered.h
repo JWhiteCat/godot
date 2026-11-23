@@ -247,6 +247,7 @@ private:
 		bool reverse_cull = false;
 		PassMode pass_mode = PASS_MODE_COLOR;
 		bool skip_deferred = false;
+		bool lumen_front_layer = false;
 		uint32_t color_pass_flags = 0;
 		bool no_gi = false;
 		uint32_t view_count = 1;
@@ -495,6 +496,8 @@ private:
 	_FORCE_INLINE_ void _render_list_template(RenderingDevice::DrawListID p_draw_list, RenderingDevice::FramebufferFormatID p_framebuffer_Format, RenderListParameters *p_params, uint32_t p_from_element, uint32_t p_to_element);
 	void _render_list(RenderingDevice::DrawListID p_draw_list, RenderingDevice::FramebufferFormatID p_framebuffer_Format, RenderListParameters *p_params, uint32_t p_from_element, uint32_t p_to_element);
 	bool _render_deferred_opaque(RenderSceneBuffersRD *p_buffers, RenderListParameters &p_params, bool p_prepass, bool p_load_color, const Color &p_clear_color, const Rect2i &p_region);
+	void _render_lumen_special_gbuffer(RenderSceneBuffersRD *p_buffers, RenderListParameters &p_params, const Rect2i &p_region);
+	bool _render_lumen_front_layer_gbuffer(RenderSceneBuffersRD *p_buffers, RenderListParameters &p_params, const Rect2i &p_region);
 	void _render_list_with_draw_list(RenderListParameters *p_params, RID p_framebuffer, BitField<RD::DrawFlags> p_draw_flags = RD::DRAW_DEFAULT_ALL, const Vector<Color> &p_clear_color_values = Vector<Color>(), float p_clear_depth_value = 0.0, uint32_t p_clear_stencil_value = 0, const Rect2 &p_region = Rect2());
 
 	void _fill_instance_data(RenderListType p_render_list, int *p_render_info = nullptr, uint32_t p_offset = 0, int32_t p_max_elements = -1, bool p_update_buffer = true);

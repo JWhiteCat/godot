@@ -356,6 +356,7 @@ void LumenSceneRT::_gc_stale_blases(uint64_t p_frame) {
 void LumenSceneRT::update(
 		const Vector<RendererSceneRender::SurfaceCacheCandidate> &p_instances,
 		const LumenSurfaceCache &p_surface_cache,
+		const Vector3 &p_camera_position,
 		const Vector<RID> &p_lights,
 		bool p_physical_units,
 		uint64_t p_frame,
@@ -524,6 +525,12 @@ void LumenSceneRT::update(
 		meta.local_thin_axis[2] = thin_axis.z;
 		meta.ior = 1.5f;
 
+		const bool is_far_proxy = (geom->layer_mask & (1u << 19u)) != 0u;
+		const float dist_to_cam = center.distance_to(p_camera_position);
+		const bool is_far_eligible = is_far_proxy || dist_to_cam > 70.0f || geom->transformed_aabb.get_longest_axis_size() > 50.0f;
+		if (is_far_eligible) {
+			mat_flags |= (1u << 6u); // LUMEN_MAT_FLAG_FAR_FIELD
+		}
 		meta.material_flags = mat_flags;
 		const uint64_t id = cand.instance.get_id();
 		meta.instance_id_lo = uint32_t(id);
@@ -534,7 +541,14 @@ void LumenSceneRT::update(
 			RD::AccelerationStructureInstance inst;
 			inst.transform = geom->transform;
 			inst.id = idx;
-			inst.mask = has_opaque ? 0x01 : 0x02;
+			if (is_far_proxy) {
+				// Dedicated Far-Field proxy: ONLY hit by Far-Field rays (mask 0x04), never near-field (0x01)!
+				inst.mask = 0x04;
+			} else if (has_opaque) {
+				inst.mask = is_far_eligible ? (0x01 | 0x04) : 0x01;
+			} else {
+				inst.mask = 0x02;
+			}
 			inst.hit_sbt_range = int64_t(1) << 32;
 			inst.flags = RD::ACCELERATION_STRUCTURE_INSTANCE_TRIANGLE_FACING_CULL_DISABLE_BIT;
 			inst.blas = blas;

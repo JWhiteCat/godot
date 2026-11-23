@@ -29,6 +29,10 @@ layout(set = 0, binding = 0, std140) uniform LumenUBO {
 	uvec4 screen_probe_size;
 	uvec4 card_frame_params;
 	uvec4 flags;
+	vec4 hair_min_en;
+	vec4 hair_inv_sz;
+	vec4 hf_origin_inv_sz;
+	vec4 hf_y_meta;
 } lumen_ubo;
 
 layout(set = 0, binding = 1) uniform sampler2D deferred_normal_tex;
@@ -61,6 +65,8 @@ layout(set = 0, binding = 17, rgba16f) uniform writeonly image2D probe_radiance_
 layout(set = 0, binding = 18, rgba32f) uniform writeonly image2D probe_pos_out;
 layout(set = 0, binding = 19, rgba16f) uniform writeonly image2D probe_normal_out;
 layout(set = 0, binding = 20, rgba8) uniform writeonly image2D probe_hit_source_out;
+layout(set = 0, binding = 21) uniform sampler3D hair_voxels_tex;
+layout(set = 0, binding = 22) uniform sampler2D heightfield_tex;
 
 // flags.x bits:
 // bit 0: radiosity_enabled
@@ -360,7 +366,57 @@ void main() {
 			}
 		}
 #endif
-		// 3. World-Space Radiance Cache / Sky fallback.
+		// 3. Heightfield terrain tracing (when lumen_heightfield_enabled & heightfield built).
+		if (!hit && (lumen_ubo.flags.x & 512u) != 0u && lumen_ubo.hf_y_meta.w > 0.5) {
+			float hf_t;
+			vec3 hf_n;
+			if (lumen_trace_heightfield(ray_origin, dir, 0.05, 160.0, heightfield_tex, lumen_ubo.hf_origin_inv_sz, lumen_ubo.hf_y_meta, hf_t, hf_n)) {
+				hit = true;
+				hit_t = hf_t;
+				uint hf_idx = uint(lumen_ubo.hf_y_meta.z);
+				LumenRTInstance inst = rt_instances.data[hf_idx];
+				vec3 hit_pos = ray_origin + dir * hf_t;
+				vec3 surf_rad, surf_alb, surf_nrm;
+				if (lumen_sample_surface_cache(inst.card_slot, hit_pos, dir,
+						lumen_ubo.card_frame_params.x, lumen_ubo.card_frame_params.y,
+						radiance_atlas, albedo_atlas, normal_atlas, depth_atlas, owners_tex, bounds_tex,
+						surf_rad, surf_alb, surf_nrm)) {
+					radiance = surf_rad;
+				} else {
+					radiance = shade_fallback_instance(inst, hit_pos, hf_n);
+				}
+				hit_src = vec3(0.0, 0.75, 0.25);
+			}
+		}
+
+#ifdef LUMEN_TRACE_HARDWARE
+		// 4. Far-Field dedicated TLAS trace (mask 0x04, 60m..1000m) when near-field misses.
+		if (!hit && (lumen_ubo.flags.x & 256u) != 0u && (lumen_ubo.flags.x & 8u) != 0u) {
+			rayQueryEXT rq_far;
+			rayQueryInitializeEXT(rq_far, tlas, gl_RayFlagsOpaqueEXT, 0x04u, ray_origin, 40.0, dir, 1000.0);
+			while (rayQueryProceedEXT(rq_far)) {
+			}
+			if (rayQueryGetIntersectionTypeEXT(rq_far, true) == gl_RayQueryCommittedIntersectionTriangleEXT) {
+				hit = true;
+				hit_t = rayQueryGetIntersectionTEXT(rq_far, true);
+				uint inst_idx = rayQueryGetIntersectionInstanceCustomIndexEXT(rq_far, true);
+				LumenRTInstance inst = rt_instances.data[inst_idx];
+				vec3 hit_pos = ray_origin + dir * hit_t;
+				vec3 surf_rad, surf_alb, surf_nrm;
+				if (lumen_sample_surface_cache(inst.card_slot, hit_pos, dir,
+						lumen_ubo.card_frame_params.x, lumen_ubo.card_frame_params.y,
+						radiance_atlas, albedo_atlas, normal_atlas, depth_atlas, owners_tex, bounds_tex,
+						surf_rad, surf_alb, surf_nrm)) {
+					radiance = surf_rad;
+				} else {
+					radiance = shade_fallback_instance(inst, hit_pos, -dir);
+				}
+				hit_src = vec3(0.0, 0.25, 0.75);
+			}
+		}
+#endif
+
+		// 5. World-Space Radiance Cache / Sky fallback.
 		if (!hit) {
 			vec3 rc_rad;
 			if (sample_world_radiance_cache(ray_origin + dir * 4.0, dir, rc_rad)) {
@@ -371,6 +427,12 @@ void main() {
 				hit_src = vec3(0.0, 0.0, 1.0);
 			}
 		}
+	}
+
+	// Hair/Groom strand voxel occlusion transmittance modulation.
+	if (lumen_ubo.hair_min_en.w > 0.5) {
+		float hair_vis = lumen_sample_hair_transmittance(ray_origin, dir, hit_t, hair_voxels_tex, lumen_ubo.hair_min_en, lumen_ubo.hair_inv_sz);
+		radiance *= hair_vis;
 	}
 
 	imageStore(probe_radiance_out, out_px, vec4(max(radiance, vec3(0.0)), hit_t));

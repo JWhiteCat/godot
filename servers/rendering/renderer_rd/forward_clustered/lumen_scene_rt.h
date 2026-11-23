@@ -142,6 +142,7 @@ public:
 	void update(
 			const Vector<RendererSceneRender::SurfaceCacheCandidate> &p_instances,
 			const LumenSurfaceCache &p_surface_cache,
+			const Vector3 &p_camera_position,
 			const Vector<RID> &p_lights,
 			bool p_physical_units,
 			uint64_t p_frame,

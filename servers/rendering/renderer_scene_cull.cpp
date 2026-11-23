@@ -2928,8 +2928,9 @@ void RendererSceneCull::_scene_cull(CullData &cull_data, InstanceCullResult &cul
 #define OCCLUSION_CULLED (cull_data.occlusion_buffer != nullptr && (cull_data.scenario->instance_data[i].flags & InstanceData::FLAG_IGNORE_OCCLUSION_CULLING) == 0 && cull_data.occlusion_buffer->is_occluded(cull_data.scenario->instance_aabbs[i].bounds, cull_data.cam_transform.origin, inv_cam_transform, *cull_data.camera_matrix, z_near, is_orthogonal, cull_data.scenario->instance_data[i].occlusion_timeout))
 
 		if (!HIDDEN_BY_VISIBILITY_CHECKS) {
-			// Surface cards follow scene visibility, including offscreen and occluded meshes.
-			if (cull_data.collect_surface_cache && LAYER_CHECK && VIS_CHECK) {
+			// Surface cards follow scene visibility, including offscreen, occluded, and dedicated Lumen Far-Field proxy (layer 20) meshes.
+			const bool lumen_far_proxy = (idata.layer_mask & (1u << 19u)) != 0u;
+			if (cull_data.collect_surface_cache && (LAYER_CHECK || lumen_far_proxy) && VIS_CHECK) {
 				const uint32_t type = idata.flags & InstanceData::FLAG_BASE_TYPE_MASK;
 				if (type == RSE::INSTANCE_MESH && !(idata.flags & InstanceData::FLAG_CAST_SHADOWS_ONLY)) {
 					cull_result.surface_cache_instances.push_back({ idata.instance->self, idata.instance->base, idata.instance_geometry, idata.instance->mesh_instance, idata.instance->material_revision });

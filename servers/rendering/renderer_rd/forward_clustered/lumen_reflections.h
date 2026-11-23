@@ -55,6 +55,7 @@ struct LumenReflectionParams {
 	bool use_sky_octmap = false;
 	bool screen_traces_enabled = true;
 	bool radiance_cache_enabled = true;
+	bool far_field_enabled = true;
 	RSE::EnvironmentLumenReflectionLightingMode lighting_mode = RSE::ENV_LUMEN_LIGHTING_SURFACE_CACHE;
 	RSE::EnvironmentLumenQuality quality = RSE::ENV_LUMEN_QUALITY_HIGH;
 	int max_bounces = 1;
@@ -89,6 +90,13 @@ public:
 	void render(
 			const Ref<RenderSceneBuffersRD> &p_buffers,
 			LumenReflectionState &r_state,
+			const LumenGIState &p_gi_state,
+			const LumenSceneRT &p_scene_rt,
+			const LumenSDF *p_sdf,
+			const LumenReflectionParams &p_params);
+
+	void render_front_layer(
+			const Ref<RenderSceneBuffersRD> &p_buffers,
 			const LumenGIState &p_gi_state,
 			const LumenSceneRT &p_scene_rt,
 			const LumenSDF *p_sdf,

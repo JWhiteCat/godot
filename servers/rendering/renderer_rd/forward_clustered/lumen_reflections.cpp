@@ -188,6 +188,7 @@ void LumenReflections::render(
 	const RID normal_depth = p_buffers->create_texture(refl_scope, SNAME("normal_depth"), RD::DATA_FORMAT_R16G16B16A16_SFLOAT, tex_usage, RD::TEXTURE_SAMPLES_1, screen_size, 1);
 	const RID prev_normal_depth = p_buffers->create_texture(refl_scope, SNAME("prev_normal_depth"), RD::DATA_FORMAT_R16G16B16A16_SFLOAT, tex_usage, RD::TEXTURE_SAMPLES_1, screen_size, 1);
 	const RID prev_scene_color = p_buffers->create_texture(refl_scope, SNAME("prev_scene_color"), RD::DATA_FORMAT_R16G16B16A16_SFLOAT, tex_usage, RD::TEXTURE_SAMPLES_1, screen_size, 1);
+	const RID far_hit_evidence = p_buffers->create_texture(refl_scope, SNAME("far_hit_evidence"), RD::DATA_FORMAT_R32G32B32A32_SFLOAT, tex_usage, RD::TEXTURE_SAMPLES_1, screen_size, 1);
 
 	if (reset_history) {
 		rd->texture_clear(prev_specular_read, Color(0, 0, 0, 0), 0, 1, 0, 1);
@@ -221,6 +222,9 @@ void LumenReflections::render(
 	}
 	if (reset_history) {
 		feature_flags |= 1u << 6u;
+	}
+	if (p_params.far_field_enabled) {
+		feature_flags |= 1u << 7u;
 	}
 
 	const Transform3D inv_cam = p_params.cam_transform.affine_inverse();
@@ -268,6 +272,7 @@ void LumenReflections::render(
 	const RID def_depth = p_buffers->get_texture(def_scope, SNAME("depth"));
 	const RID def_instance = p_buffers->get_texture(def_scope, SNAME("instance"));
 	const RID def_velocity = p_buffers->get_texture(def_scope, SNAME("velocity"));
+	const RID def_props = p_buffers->get_texture(def_scope, SNAME("instance_properties"));
 
 	// PASS 1: Specular reflection ray tracing.
 	{
@@ -303,6 +308,9 @@ void LumenReflections::render(
 		}
 		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_IMAGE, 21, raw_specular));
 		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_IMAGE, 22, shading_mode));
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_IMAGE, 23, far_hit_evidence));
+		uniforms.push_back(_make_sampler_tex(28, nearest_sampler, def_props));
+		uniforms.push_back(_make_sampler_tex(29, nearest_sampler, def_material));
 
 		RID set = us_cache->get_cache_vec(shader_rid, 0, uniforms);
 		if (set.is_valid()) {
@@ -357,4 +365,205 @@ void LumenReflections::render(
 	r_state.last_size = screen_size;
 	r_state.history_valid = true;
 	r_state.frame_index++;
+}
+
+void LumenReflections::render_front_layer(
+		const Ref<RenderSceneBuffersRD> &p_buffers,
+		const LumenGIState &p_gi_state,
+		const LumenSceneRT &p_scene_rt,
+		const LumenSDF *p_sdf,
+		const LumenReflectionParams &p_params) {
+	if (p_buffers.is_null()) {
+		return;
+	}
+	const StringName sc_scope = SNAME("lumen_surface_cache");
+	const StringName fl_scope = SNAME("lumen_front_layer");
+	const StringName gi_scope = SNAME("lumen_gi");
+	const StringName refl_scope = SNAME("lumen_reflections");
+
+	if (!p_buffers->has_texture(fl_scope, SNAME("depth")) || !p_buffers->has_texture(sc_scope, SNAME("radiance"))) {
+		return;
+	}
+
+	RD *rd = RD::get_singleton();
+	RendererRD::MaterialStorage *mat_storage = RendererRD::MaterialStorage::get_singleton();
+	RendererRD::TextureStorage *tex_storage = RendererRD::TextureStorage::get_singleton();
+	UniformSetCacheRD *us_cache = UniformSetCacheRD::get_singleton();
+
+	const RID nearest_sampler = mat_storage->sampler_rd_get_default(RSE::CANVAS_ITEM_TEXTURE_FILTER_NEAREST, RSE::CANVAS_ITEM_TEXTURE_REPEAT_DISABLED);
+	const RID linear_sampler = mat_storage->sampler_rd_get_default(RSE::CANVAS_ITEM_TEXTURE_FILTER_LINEAR, RSE::CANVAS_ITEM_TEXTURE_REPEAT_DISABLED);
+	const RID black_2d = tex_storage->texture_rd_get_default(RendererRD::TextureStorage::DEFAULT_RD_TEXTURE_BLACK);
+	RID sky_tex = tex_storage->texture_rd_get_default(RendererRD::TextureStorage::DEFAULT_RD_TEXTURE_2D_ARRAY_BLACK);
+	bool use_sky_octmap = false;
+	if (p_params.use_sky_octmap && p_params.sky_octmap.is_valid()) {
+		if (rd->texture_get_format(p_params.sky_octmap).texture_type == RD::TEXTURE_TYPE_2D_ARRAY) {
+			sky_tex = p_params.sky_octmap;
+			use_sky_octmap = true;
+		}
+	}
+
+	const bool use_hw = p_params.hardware_tracing && hw_supported && p_scene_rt.has_valid_tlas();
+	if (!use_hw && !p_sdf) {
+		return;
+	}
+	const int trace_mode = use_hw ? MODE_TRACE_HW : MODE_TRACE_SW;
+	const Size2i screen_size = p_buffers->get_internal_size();
+	const uint32_t tex_usage = RD::TEXTURE_USAGE_STORAGE_BIT | RD::TEXTURE_USAGE_SAMPLING_BIT | RD::TEXTURE_USAGE_CAN_COPY_FROM_BIT | RD::TEXTURE_USAGE_CAN_COPY_TO_BIT;
+
+	const RID fl_raw = p_buffers->create_texture(refl_scope, SNAME("front_layer_raw"), RD::DATA_FORMAT_R16G16B16A16_SFLOAT, tex_usage, RD::TEXTURE_SAMPLES_1, screen_size, 1);
+	const RID fl_out = p_buffers->create_texture(refl_scope, SNAME("front_layer"), RD::DATA_FORMAT_R16G16B16A16_SFLOAT, tex_usage, RD::TEXTURE_SAMPLES_1, screen_size, 1);
+	const RID fl_mode = p_buffers->create_texture(refl_scope, SNAME("front_layer_mode"), RD::DATA_FORMAT_R8G8B8A8_UNORM, tex_usage, RD::TEXTURE_SAMPLES_1, screen_size, 1);
+	const RID fl_far = p_buffers->create_texture(refl_scope, SNAME("front_layer_far"), RD::DATA_FORMAT_R32G32B32A32_SFLOAT, tex_usage, RD::TEXTURE_SAMPLES_1, screen_size, 1);
+	const RID fl_scratch_prev = p_buffers->create_texture(refl_scope, SNAME("front_layer_scratch"), RD::DATA_FORMAT_R16G16B16A16_SFLOAT, tex_usage, RD::TEXTURE_SAMPLES_1, screen_size, 1);
+
+	const bool has_gi_tex = p_params.gi_enabled && p_buffers->has_texture(gi_scope, SNAME("diffuse_indirect"));
+	const bool has_rc_tex = p_params.gi_enabled && p_params.radiance_cache_enabled && p_buffers->has_texture(gi_scope, SNAME("radiance_cache"));
+	const RID gi_tex = has_gi_tex ? p_buffers->get_texture(gi_scope, SNAME("diffuse_indirect")) : black_2d;
+	const RID rc_tex = has_rc_tex ? p_buffers->get_texture(gi_scope, SNAME("radiance_cache")) : black_2d;
+	const RID prev_scene_color = p_buffers->has_texture(refl_scope, SNAME("prev_scene_color")) ? p_buffers->get_texture(refl_scope, SNAME("prev_scene_color")) : black_2d;
+
+	uint32_t feature_flags = (1u << 6u) | (1u << 8u); // reset_history | IS_FRONT_LAYER
+	if (use_hw) {
+		feature_flags |= 1u << 0u;
+	}
+	if (p_params.sky_light_enabled && p_params.sky_energy > 0.0f) {
+		feature_flags |= 1u << 1u;
+	}
+	if (use_sky_octmap) {
+		feature_flags |= 1u << 2u;
+	}
+	if (has_rc_tex) {
+		feature_flags |= 1u << 4u;
+	}
+	if (p_params.far_field_enabled) {
+		feature_flags |= 1u << 7u;
+	}
+
+	const Transform3D inv_cam = p_params.cam_transform.affine_inverse();
+	const Projection inv_proj = p_params.cam_projection.inverse();
+	const Projection cur_view_proj = p_params.cam_projection * Projection(inv_cam);
+
+	LumenReflUBOData ubo_data = {};
+	_store_mat4(inv_proj, ubo_data.inv_projection);
+	_store_mat4(p_params.cam_projection, ubo_data.projection);
+	_store_xform(p_params.cam_transform, ubo_data.cam_transform);
+	_store_xform(inv_cam, ubo_data.inv_cam_transform);
+	_store_mat4(cur_view_proj, ubo_data.prev_view_proj);
+	ubo_data.cascade0_origin_cell[0] = p_gi_state.prev_cascade0_origin.x;
+	ubo_data.cascade0_origin_cell[1] = p_gi_state.prev_cascade0_origin.y;
+	ubo_data.cascade0_origin_cell[2] = p_gi_state.prev_cascade0_origin.z;
+	ubo_data.cascade0_origin_cell[3] = has_rc_tex ? 1.5f : 0.0f;
+	ubo_data.cascade1_origin_cell[0] = p_gi_state.prev_cascade1_origin.x;
+	ubo_data.cascade1_origin_cell[1] = p_gi_state.prev_cascade1_origin.y;
+	ubo_data.cascade1_origin_cell[2] = p_gi_state.prev_cascade1_origin.z;
+	ubo_data.cascade1_origin_cell[3] = has_rc_tex ? 6.0f : 0.0f;
+	ubo_data.sky_color_energy[0] = p_params.sky_color.r;
+	ubo_data.sky_color_energy[1] = p_params.sky_color.g;
+	ubo_data.sky_color_energy[2] = p_params.sky_color.b;
+	ubo_data.sky_color_energy[3] = p_params.sky_energy;
+	ubo_data.sky_params[0] = p_params.radiance_border_size;
+	ubo_data.sky_params[1] = p_params.ibl_exposure;
+	ubo_data.sky_params[2] = p_params.z_near;
+	ubo_data.screen_params[0] = uint32_t(screen_size.x);
+	ubo_data.screen_params[1] = uint32_t(screen_size.y);
+	ubo_data.screen_params[2] = LumenSurfaceCache::PAGE_SIZE;
+	ubo_data.screen_params[3] = LumenSurfaceCache::COLUMNS;
+	ubo_data.trace_params[0] = p_gi_state.frame_index;
+	ubo_data.trace_params[1] = p_scene_rt.get_light_count();
+	ubo_data.trace_params[2] = 1u;
+	ubo_data.trace_params[3] = 0u;
+	ubo_data.flags[0] = feature_flags;
+	ubo_data.flags[1] = uint32_t(p_params.lighting_mode);
+	ubo_data.flags[2] = uint32_t(p_params.quality);
+	rd->buffer_update(ubo, 0, sizeof(ubo_data), &ubo_data);
+
+	const RID fl_albedo = p_buffers->get_texture(fl_scope, SNAME("albedo_metallic"));
+	const RID fl_normal = p_buffers->get_texture(fl_scope, SNAME("normal_roughness"));
+	const RID fl_emission = p_buffers->get_texture(fl_scope, SNAME("emission_specular"));
+	const RID fl_material = p_buffers->get_texture(fl_scope, SNAME("material"));
+	const RID fl_depth = p_buffers->get_texture(fl_scope, SNAME("depth"));
+	const RID fl_instance = p_buffers->get_texture(fl_scope, SNAME("instance"));
+	const RID fl_velocity = p_buffers->get_texture(fl_scope, SNAME("velocity"));
+	const RID fl_props = p_buffers->get_texture(fl_scope, SNAME("instance_properties"));
+
+	{
+		rd->draw_command_begin_label("Lumen Front Layer Translucency & Water Reflections Trace");
+		RID shader_rid = shader.version_get_shader(version, trace_mode);
+		LocalVector<RD::Uniform> uniforms;
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_UNIFORM_BUFFER, 0, ubo));
+		uniforms.push_back(_make_sampler_tex(2, nearest_sampler, fl_normal));
+		uniforms.push_back(_make_sampler_tex(3, nearest_sampler, fl_depth));
+		uniforms.push_back(_make_sampler_tex(4, nearest_sampler, fl_instance));
+		uniforms.push_back(_make_sampler_tex(5, linear_sampler, prev_scene_color));
+		uniforms.push_back(_make_sampler_tex(6, nearest_sampler, gi_tex));
+		uniforms.push_back(_make_sampler_tex(7, nearest_sampler, rc_tex));
+		uniforms.push_back(_make_sampler_tex(8, linear_sampler, sky_tex));
+		uniforms.push_back(_make_sampler_tex(9, nearest_sampler, p_buffers->get_texture(sc_scope, SNAME("radiance"))));
+		uniforms.push_back(_make_sampler_tex(10, nearest_sampler, p_buffers->get_texture(sc_scope, SNAME("radiosity"))));
+		uniforms.push_back(_make_sampler_tex(11, nearest_sampler, p_buffers->get_texture(sc_scope, SNAME("albedo"))));
+		uniforms.push_back(_make_sampler_tex(12, nearest_sampler, p_buffers->get_texture(sc_scope, SNAME("normal"))));
+		uniforms.push_back(_make_sampler_tex(13, nearest_sampler, p_buffers->get_texture(sc_scope, SNAME("orm"))));
+		uniforms.push_back(_make_sampler_tex(14, nearest_sampler, p_buffers->get_texture(sc_scope, SNAME("emission"))));
+		uniforms.push_back(_make_sampler_tex(15, nearest_sampler, p_buffers->get_texture(sc_scope, SNAME("depth"))));
+		uniforms.push_back(_make_sampler_tex(16, nearest_sampler, p_buffers->get_texture(sc_scope, SNAME("owners"))));
+		uniforms.push_back(_make_sampler_tex(17, nearest_sampler, p_buffers->get_texture(sc_scope, SNAME("bounds"))));
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 18, p_scene_rt.get_instance_buffer()));
+		if (use_hw) {
+			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 19, p_scene_rt.get_light_buffer()));
+			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_ACCELERATION_STRUCTURE, 20, p_scene_rt.get_tlas()));
+		} else {
+			uniforms.push_back(_make_sampler_tex(24, linear_sampler, p_sdf->get_mesh_sdf_atlas()));
+			uniforms.push_back(_make_sampler_tex(25, linear_sampler, p_sdf->get_global_sdf()));
+			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 26, p_sdf->get_instance_buffer()));
+			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_UNIFORM_BUFFER, 27, p_sdf->get_sdf_ubo()));
+		}
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_IMAGE, 21, fl_raw));
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_IMAGE, 22, fl_mode));
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_IMAGE, 23, fl_far));
+		uniforms.push_back(_make_sampler_tex(28, nearest_sampler, fl_props));
+		uniforms.push_back(_make_sampler_tex(29, nearest_sampler, fl_material));
+
+		RID set = us_cache->get_cache_vec(shader_rid, 0, uniforms);
+		if (set.is_valid()) {
+			RD::ComputeListID list = rd->compute_list_begin();
+			rd->compute_list_bind_compute_pipeline(list, pipelines[trace_mode]);
+			rd->compute_list_bind_uniform_set(list, set, 0);
+			rd->compute_list_dispatch_threads(list, screen_size.x, screen_size.y, 1);
+			rd->compute_list_end();
+		}
+		rd->draw_command_end_label();
+	}
+
+	{
+		rd->draw_command_begin_label("Lumen Front Layer Reflections Composite");
+		RID shader_rid = shader.version_get_shader(version, MODE_RESOLVE);
+		const RID scene_color = p_buffers->get_internal_texture(0);
+		LocalVector<RD::Uniform> uniforms;
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_UNIFORM_BUFFER, 0, ubo));
+		uniforms.push_back(_make_sampler_tex(1, nearest_sampler, fl_albedo));
+		uniforms.push_back(_make_sampler_tex(2, nearest_sampler, fl_normal));
+		uniforms.push_back(_make_sampler_tex(3, nearest_sampler, fl_emission));
+		uniforms.push_back(_make_sampler_tex(4, nearest_sampler, fl_material));
+		uniforms.push_back(_make_sampler_tex(5, nearest_sampler, fl_depth));
+		uniforms.push_back(_make_sampler_tex(6, nearest_sampler, fl_instance));
+		uniforms.push_back(_make_sampler_tex(7, nearest_sampler, fl_velocity));
+		uniforms.push_back(_make_sampler_tex(8, nearest_sampler, fl_raw));
+		uniforms.push_back(_make_sampler_tex(9, linear_sampler, fl_scratch_prev));
+		uniforms.push_back(_make_sampler_tex(10, linear_sampler, fl_scratch_prev));
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_IMAGE, 11, fl_out));
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_IMAGE, 12, fl_scratch_prev));
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_IMAGE, 13, fl_scratch_prev));
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_IMAGE, 14, scene_color));
+		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_IMAGE, 15, fl_scratch_prev));
+
+		RID set = us_cache->get_cache_vec(shader_rid, 0, uniforms);
+		if (set.is_valid()) {
+			RD::ComputeListID list = rd->compute_list_begin();
+			rd->compute_list_bind_compute_pipeline(list, pipelines[MODE_RESOLVE]);
+			rd->compute_list_bind_uniform_set(list, set, 0);
+			rd->compute_list_dispatch_threads(list, screen_size.x, screen_size.y, 1);
+			rd->compute_list_end();
+		}
+		rd->draw_command_end_label();
+	}
 }

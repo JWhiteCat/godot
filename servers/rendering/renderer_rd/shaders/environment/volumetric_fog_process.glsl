@@ -221,6 +221,7 @@ layout(set = 0, binding = 20) uniform texture2D sky_texture;
 #endif // MODE_COPY
 
 layout(set = 0, binding = 21) uniform texture2D area_light_atlas;
+layout(set = 0, binding = 22) uniform texture3D lumen_translucency_volume;
 
 float get_depth_at_pos(float cell_depth_size, int z) {
 	float d = float(z) * cell_depth_size + cell_depth_size * 0.5; //center of voxels
@@ -798,6 +799,11 @@ void main() {
 		}
 
 #endif
+		{
+			vec3 luv = vec3((vec2(pos.xy) + 0.5) * fog_cell_size.xy, sqrt(clamp(-view_pos.z / 64.0, 0.0, 1.0)));
+			vec4 lumen_vol = textureLod(sampler3D(lumen_translucency_volume, linear_sampler), luv, 0.0);
+			total_light += lumen_vol.rgb * params.gi_inject;
+		}
 	}
 
 	vec4 final_density = vec4(total_light * scattering + emission, total_density);
