@@ -46,6 +46,11 @@ func build_scene() -> void:
 
 	var world := WorldEnvironment.new()
 	world.environment = env
+	var cam_attr := CameraAttributesPhysical.new()
+	cam_attr.exposure_sensitivity = 100.0
+	cam_attr.exposure_aperture = 11.0
+	cam_attr.exposure_shutter_speed = 125.0
+	world.camera_attributes = cam_attr
 	add_child(world)
 
 	add_child(camera)
@@ -58,15 +63,16 @@ func build_scene() -> void:
 
 	# Rich multi-room architectural benchmark scene (matte walls, red/blue color bleed walls, glossy mirrors, emitters, columns, lights).
 	add_box(Vector3(0, -0.1, 0), Vector3(16, 0.2, 16), Color(0.45, 0.45, 0.45), 0.72)
-	add_box(Vector3(0, 3.6, -1.5), Vector3(14, 0.2, 10), Color(0.65, 0.65, 0.65), 0.85)
+	add_box(Vector3(0, 3.6, -3.5), Vector3(14, 0.2, 4.0), Color(0.65, 0.65, 0.65), 0.85)
+	add_box(Vector3(0, 3.6, 2.2), Vector3(14, 0.2, 4.0), Color(0.65, 0.65, 0.65), 0.85)
 	add_box(Vector3(0, 1.8, -5.0), Vector3(14, 3.6, 0.25), Color(0.75, 0.75, 0.75), 0.82)
 	add_box(Vector3(-4.5, 1.8, 0.0), Vector3(0.25, 3.6, 10.0), Color(0.82, 0.06, 0.04), 0.80)
 	add_box(Vector3(4.5, 1.8, 0.0), Vector3(0.25, 3.6, 10.0), Color(0.06, 0.20, 0.82), 0.80)
 	# Glossy mirror panel + satin/rough metal spheres
 	add_box(Vector3(0, 1.5, -4.75), Vector3(4.2, 2.4, 0.1), Color(0.92, 0.92, 0.92), 0.02, 1.0)
-	# Bright offscreen emitter behind camera + onscreen accent emitter
-	add_box(Vector3(-1.8, 1.8, 6.8), Vector3(2.8, 2.2, 0.2), Color(1.0, 0.45, 0.1), 0.5, 0.0, Color(1.0, 0.45, 0.1), 10.0)
-	add_box(Vector3(2.2, 2.8, -2.0), Vector3(1.6, 0.15, 1.6), Color(0.2, 0.9, 1.0), 0.4, 0.0, Color(0.2, 0.9, 1.0), 8.0)
+	# Bright offscreen emitter behind camera + onscreen accent emitter (calibrated in physical nits for ISO100 f/11 1/125s)
+	add_box(Vector3(-1.8, 1.8, 6.8), Vector3(2.8, 2.2, 0.2), Color(1.0, 0.45, 0.1), 0.5, 0.0, Color(1.0, 0.45, 0.1), 55000.0)
+	add_box(Vector3(2.2, 2.8, -2.0), Vector3(1.6, 0.15, 1.6), Color(0.2, 0.9, 1.0), 0.4, 0.0, Color(0.2, 0.9, 1.0), 45000.0)
 
 	var roughs := [0.04, 0.22, 0.48, 0.78]
 	for i in range(4):
@@ -85,14 +91,14 @@ func build_scene() -> void:
 
 	var sun := DirectionalLight3D.new()
 	sun.shadow_enabled = true
-	sun.light_intensity_lux = 12000.0
+	sun.light_intensity_lux = 100000.0
 	sun.look_at_from_position(Vector3(4, 6, 4), Vector3(0, 0, -2), Vector3.UP)
 	add_child(sun)
 
 	var omni := OmniLight3D.new()
 	omni.shadow_enabled = true
 	omni.omni_range = 16.0
-	omni.light_intensity_lumens = 1200.0
+	omni.light_intensity_lumens = 45000.0
 	omni.position = Vector3(-2.2, 2.5, 0.5)
 	add_child(omni)
 

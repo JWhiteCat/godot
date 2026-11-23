@@ -63,7 +63,7 @@ bool RenderForwardClustered::environment_uses_lumen(RID p_env) const {
 #endif
 }
 
-void RenderForwardClustered::update_surface_cache(const Ref<RenderSceneBuffers> &p_buffers, const Vector<SurfaceCacheCandidate> &p_instances, const Vector3 &p_camera_position, const Vector<RID> &p_lights, RID p_environment) {
+void RenderForwardClustered::update_surface_cache(const Ref<RenderSceneBuffers> &p_buffers, const Vector<SurfaceCacheCandidate> &p_instances, const Vector3 &p_camera_position, const Vector<RID> &p_lights, RID p_environment, RID p_camera_attributes) {
 	Ref<RenderSceneBuffersRD> rb = p_buffers;
 	if (rb.is_null() || !rb->has_custom_data(RB_SCOPE_FORWARD_CLUSTERED)) {
 		return;
@@ -76,6 +76,19 @@ void RenderForwardClustered::update_surface_cache(const Ref<RenderSceneBuffers> 
 		return;
 	}
 	cache.last_frame = frame;
+
+	float exposure_normalization = 1.0f;
+	if (p_camera_attributes.is_valid()) {
+		exposure_normalization = RSG::camera_attributes->camera_attributes_get_exposure_normalization_factor(p_camera_attributes);
+	}
+	if (Math::abs(exposure_normalization - cache.last_exposure_normalization) > 1e-6f) {
+		for (Cache::Slot &slot : cache.slots) {
+			if (slot.instance.is_valid()) {
+				slot.revision = 0;
+			}
+		}
+		cache.last_exposure_normalization = exposure_normalization;
+	}
 
 	bool metadata_dirty = cache.slots.is_empty();
 	if (cache.slots.is_empty()) {
@@ -235,7 +248,7 @@ void RenderForwardClustered::update_surface_cache(const Ref<RenderSceneBuffers> 
 				const Transform3D camera(basis, slot.bounds.get_center() + outward * (thickness + margin));
 				Projection projection;
 				projection.set_orthogonal(-width, width, -height, height, margin * 0.5, 2.0 * (thickness + margin));
-				_render_material_pass(camera, projection, true, cull_argument, fb, Rect2i(Point2i(), tile), 1.0f, true);
+				_render_material_pass(camera, projection, true, cull_argument, fb, Rect2i(Point2i(), tile), exposure_normalization, true);
 				const uint32_t page = index * Cache::FACES + face;
 				const Vector3 dst((page % Cache::COLUMNS) * Cache::PAGE_SIZE, (page / Cache::COLUMNS) * Cache::PAGE_SIZE, 0);
 				for (int layer = 0; layer < 5; layer++) {
@@ -286,7 +299,7 @@ void RenderForwardClustered::update_surface_cache(const Ref<RenderSceneBuffers> 
 	if (!lumen_card_lighting) {
 		lumen_card_lighting = memnew(LumenCardLighting);
 	}
-	lumen_card_lighting->update(rb, p_lights, is_using_physical_light_units(), metadata_dirty, cache.lighting_hash);
+	lumen_card_lighting->update(rb, p_lights, is_using_physical_light_units(), exposure_normalization, metadata_dirty, cache.lighting_hash);
 
 	if (environment_uses_lumen(p_environment)) {
 		if (!lumen_scene_rt) {
@@ -294,7 +307,7 @@ void RenderForwardClustered::update_surface_cache(const Ref<RenderSceneBuffers> 
 		}
 		const RSE::EnvironmentLumenTracingMode tracing_mode = environment_get_lumen_tracing_mode(p_environment);
 		const bool want_hw = (tracing_mode != RSE::ENV_LUMEN_TRACING_SOFTWARE) && lumen_scene_rt->is_supported();
-		lumen_scene_rt->update(p_instances, cache, p_camera_position, p_lights, is_using_physical_light_units(), frame, want_hw);
+		lumen_scene_rt->update(p_instances, cache, p_camera_position, p_lights, is_using_physical_light_units(), exposure_normalization, frame, want_hw);
 		if (!lumen_sdf) {
 			lumen_sdf = memnew(LumenSDF);
 		}

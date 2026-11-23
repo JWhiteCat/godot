@@ -73,7 +73,7 @@ LumenCardLighting::~LumenCardLighting() {
 	shader.version_free(version);
 }
 
-void LumenCardLighting::update(const Ref<RenderSceneBuffersRD> &p_buffers, const Vector<RID> &p_lights, bool p_physical_units, bool p_cards_changed, uint32_t &r_previous_hash) {
+void LumenCardLighting::update(const Ref<RenderSceneBuffersRD> &p_buffers, const Vector<RID> &p_lights, bool p_physical_units, float p_exposure_normalization, bool p_cards_changed, uint32_t &r_previous_hash) {
 	RendererRD::LightStorage *storage = RendererRD::LightStorage::get_singleton();
 	Vector<RID> ordered_lights = p_lights;
 	ordered_lights.sort();
@@ -101,6 +101,7 @@ void LumenCardLighting::update(const Ref<RenderSceneBuffersRD> &p_buffers, const
 			} else if (type == RSE::LIGHT_AREA) {
 				energy /= 2.0f * Math::PI;
 			}
+			energy *= p_exposure_normalization;
 		} else {
 			energy *= Math::PI;
 		}

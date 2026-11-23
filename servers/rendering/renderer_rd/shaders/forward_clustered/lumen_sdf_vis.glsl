@@ -31,7 +31,7 @@ void main() {
 	vec3 dir = normalize(
 			params.cam_fwd.xyz +
 			params.cam_right_inv_p11.xyz * (ndc.x * params.cam_origin_inv_p00.w) +
-			params.cam_up.xyz * (-ndc.y * params.cam_right_inv_p11.w));
+			params.cam_up.xyz * (ndc.y * params.cam_right_inv_p11.w));
 
 	float t = 0.2;
 	bool hit = false;

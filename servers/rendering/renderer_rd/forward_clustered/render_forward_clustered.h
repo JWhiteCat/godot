@@ -861,7 +861,7 @@ public:
 	virtual RenderGeometryInstance *geometry_instance_create(RID p_base) override;
 	virtual bool surface_cache_enabled() const override;
 	virtual bool environment_uses_lumen(RID p_env) const override;
-	virtual void update_surface_cache(const Ref<RenderSceneBuffers> &p_buffers, const Vector<SurfaceCacheCandidate> &p_instances, const Vector3 &p_camera_position, const Vector<RID> &p_lights, RID p_environment = RID()) override;
+	virtual void update_surface_cache(const Ref<RenderSceneBuffers> &p_buffers, const Vector<SurfaceCacheCandidate> &p_instances, const Vector3 &p_camera_position, const Vector<RID> &p_lights, RID p_environment = RID(), RID p_camera_attributes = RID()) override;
 	virtual void geometry_instance_free(RenderGeometryInstance *p_geometry_instance) override;
 
 	virtual uint32_t geometry_instance_get_pair_mask() override;

@@ -45,7 +45,7 @@ class LumenCardLighting {
 public:
 	LumenCardLighting();
 	~LumenCardLighting();
-	void update(const Ref<RenderSceneBuffersRD> &p_buffers, const Vector<RID> &p_lights, bool p_physical_units, bool p_cards_changed, uint32_t &r_previous_hash);
+	void update(const Ref<RenderSceneBuffersRD> &p_buffers, const Vector<RID> &p_lights, bool p_physical_units, float p_exposure_normalization, bool p_cards_changed, uint32_t &r_previous_hash);
 };
 
 } // namespace RendererSceneRenderImplementation

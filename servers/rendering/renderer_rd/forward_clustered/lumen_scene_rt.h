@@ -145,6 +145,7 @@ public:
 			const Vector3 &p_camera_position,
 			const Vector<RID> &p_lights,
 			bool p_physical_units,
+			float p_exposure_normalization,
 			uint64_t p_frame,
 			bool p_build_hw_as);
 };

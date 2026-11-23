@@ -62,7 +62,7 @@ public:
 
 	virtual bool surface_cache_enabled() const { return false; }
 	virtual bool environment_uses_lumen(RID p_env) const { return false; }
-	virtual void update_surface_cache(const Ref<RenderSceneBuffers> &p_buffers, const Vector<SurfaceCacheCandidate> &p_instances, const Vector3 &p_camera_position, const Vector<RID> &p_lights, RID p_environment = RID()) {}
+	virtual void update_surface_cache(const Ref<RenderSceneBuffers> &p_buffers, const Vector<SurfaceCacheCandidate> &p_instances, const Vector3 &p_camera_position, const Vector<RID> &p_lights, RID p_environment = RID(), RID p_camera_attributes = RID()) {}
 
 	virtual RenderGeometryInstance *geometry_instance_create(RID p_base) = 0;
 	virtual void geometry_instance_free(RenderGeometryInstance *p_geometry_instance) = 0;

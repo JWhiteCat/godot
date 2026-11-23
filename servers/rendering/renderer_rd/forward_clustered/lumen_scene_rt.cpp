@@ -359,6 +359,7 @@ void LumenSceneRT::update(
 		const Vector3 &p_camera_position,
 		const Vector<RID> &p_lights,
 		bool p_physical_units,
+		float p_exposure_normalization,
 		uint64_t p_frame,
 		bool p_build_hw_as) {
 	RD *rd = RD::get_singleton();
@@ -392,6 +393,7 @@ void LumenSceneRT::update(
 			} else if (type == RSE::LIGHT_AREA) {
 				energy /= 2.0f * Math::PI;
 			}
+			energy *= p_exposure_normalization;
 		} else {
 			energy *= Math::PI;
 		}

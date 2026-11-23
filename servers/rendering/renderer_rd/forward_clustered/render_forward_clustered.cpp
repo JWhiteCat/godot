@@ -2477,7 +2477,12 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
 					gp.sky_octmap = radiance_texture;
 					gp.ibl_exposure = 1.0f;
 					if (p_render_data->camera_attributes.is_valid()) {
-						gp.ibl_exposure = RSG::camera_attributes->camera_attributes_get_exposure_normalization_factor(p_render_data->camera_attributes);
+						RID sky_rid = environment_get_sky(env);
+						if (sky_rid.is_valid()) {
+							float lum_mult = rb.is_valid() ? rb->get_luminance_multiplier() : 1.0f;
+							float cur_exp = RSG::camera_attributes->camera_attributes_get_exposure_normalization_factor(p_render_data->camera_attributes) * environment_get_bg_intensity(env) / lum_mult;
+							gp.ibl_exposure = cur_exp / MAX(0.001f, sky.sky_get_baked_exposure(sky_rid));
+						}
 					}
 					if (radiance_texture.is_valid() && ((amb_src == RSE::ENV_AMBIENT_SOURCE_BG && env_bg == RSE::ENV_BG_SKY) || amb_src == RSE::ENV_AMBIENT_SOURCE_SKY)) {
 						gp.use_sky_octmap = true;

@@ -61,6 +61,7 @@ struct LumenSurfaceCache {
 	uint32_t next_revision = 1;
 	uint64_t last_frame = UINT64_MAX;
 	uint32_t lighting_hash = 0;
+	float last_exposure_normalization = 1.0f;
 };
 
 } // namespace RendererSceneRenderImplementation
