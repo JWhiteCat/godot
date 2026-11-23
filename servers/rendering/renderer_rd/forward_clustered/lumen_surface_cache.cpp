@@ -298,7 +298,7 @@ void RenderForwardClustered::update_surface_cache(const Ref<RenderSceneBuffers> 
 		if (!lumen_sdf) {
 			lumen_sdf = memnew(LumenSDF);
 		}
-		const bool need_sdf = !want_hw || !lumen_scene_rt->has_valid_tlas();
+		const bool need_sdf = !want_hw || !lumen_scene_rt->has_valid_tlas() || get_debug_draw_mode() == RSE::VIEWPORT_DEBUG_DRAW_LUMEN_DISTANCE_FIELD;
 		const bool build_hf = environment_get_lumen_heightfield_enabled(p_environment);
 		lumen_sdf->update(rb, p_instances, p_camera_position, frame, need_sdf, build_hf);
 	}

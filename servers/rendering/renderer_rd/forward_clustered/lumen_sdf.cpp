@@ -112,6 +112,10 @@ LumenSDF::LumenSDF() {
 	hair_voxel_version = hair_voxel_shader.version_create();
 	hair_voxel_pipeline = rd->compute_pipeline_create(hair_voxel_shader.version_get_shader(hair_voxel_version, 0));
 
+	sdf_vis_shader.initialize(modes);
+	sdf_vis_version = sdf_vis_shader.version_create();
+	sdf_vis_pipeline = rd->compute_pipeline_create(sdf_vis_shader.version_get_shader(sdf_vis_version, 0));
+
 	{
 		RD::TextureFormat tf;
 		tf.texture_type = RD::TEXTURE_TYPE_3D;
@@ -201,6 +205,7 @@ LumenSDF::~LumenSDF() {
 	global_sdf_shader.version_free(global_sdf_version);
 	heightfield_shader.version_free(heightfield_version);
 	hair_voxel_shader.version_free(hair_voxel_version);
+	sdf_vis_shader.version_free(sdf_vis_version);
 }
 
 int32_t LumenSDF::_acquire_and_build_brick(RID p_mesh, RID p_mesh_instance, const AABB &p_dynamic_local_aabb, uint64_t p_frame, uint32_t &r_builds_left, Vector3 &r_sdf_min, Vector3 &r_sdf_size) {
@@ -480,6 +485,10 @@ void LumenSDF::update(
 		ubo_data.instance_count = active_instance_count;
 		ubo_data.flags = (active_instance_count > 0 ? 1u : 0u) | 2u;
 		ubo_data.brick_count = key_to_brick.size();
+		for (int i = 0; i < 4; i++) {
+			last_c0_origin_extent[i] = ubo_data.cascade0_origin_extent[i];
+			last_c1_origin_extent[i] = ubo_data.cascade1_origin_extent[i];
+		}
 		rd->buffer_update(sdf_ubo, 0, sizeof(ubo_data), &ubo_data);
 
 		// Build 2-cascade Global SDF (64 x 64 x 128).
@@ -662,4 +671,81 @@ void LumenSDF::update(
 		}
 		rd->draw_command_end_label();
 	}
+}
+
+void LumenSDF::render_debug_vis(
+		const Ref<RenderSceneBuffersRD> &p_buffers,
+		const Transform3D &p_cam_transform,
+		const Projection &p_cam_projection) {
+	if (p_buffers.is_null() || global_sdf.is_null()) {
+		return;
+	}
+	RD *rd = RD::get_singleton();
+	const Size2i screen_size = p_buffers->get_internal_size();
+	const uint32_t usage = RD::TEXTURE_USAGE_STORAGE_BIT | RD::TEXTURE_USAGE_SAMPLING_BIT | RD::TEXTURE_USAGE_CAN_COPY_FROM_BIT;
+	const RID vis_tex = p_buffers->create_texture(SNAME("lumen_sdf"), SNAME("global_sdf_vis"), RD::DATA_FORMAT_R16G16B16A16_SFLOAT, usage, RD::TEXTURE_SAMPLES_1, screen_size, 1);
+
+	const RID linear_sampler = RendererRD::MaterialStorage::get_singleton()->sampler_rd_get_default(RSE::CANVAS_ITEM_TEXTURE_FILTER_LINEAR, RSE::CANVAS_ITEM_TEXTURE_REPEAT_DISABLED);
+	LocalVector<RD::Uniform> uniforms;
+	{
+		RD::Uniform u;
+		u.uniform_type = RD::UNIFORM_TYPE_SAMPLER_WITH_TEXTURE;
+		u.binding = 0;
+		u.append_id(linear_sampler);
+		u.append_id(global_sdf);
+		uniforms.push_back(u);
+	}
+	uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_IMAGE, 1, vis_tex));
+
+	RID set = UniformSetCacheRD::get_singleton()->get_cache_vec(sdf_vis_shader.version_get_shader(sdf_vis_version, 0), 0, uniforms);
+	if (set.is_null()) {
+		return;
+	}
+
+	struct SDFVisPC {
+		float cam_origin_inv_p00[4];
+		float cam_right_inv_p11[4];
+		float cam_up[4];
+		float cam_fwd[4];
+		float c0[4];
+		float c1[4];
+		uint32_t screen_size[4];
+	};
+	static_assert(sizeof(SDFVisPC) == 112);
+
+	SDFVisPC pc = {};
+	const Vector3 right = p_cam_transform.basis.get_column(0);
+	const Vector3 up = p_cam_transform.basis.get_column(1);
+	const Vector3 fwd = -p_cam_transform.basis.get_column(2);
+	const float inv_p00 = Math::abs(p_cam_projection.columns[0][0]) > 1e-5f ? (1.0f / p_cam_projection.columns[0][0]) : 1.0f;
+	const float inv_p11 = Math::abs(p_cam_projection.columns[1][1]) > 1e-5f ? (1.0f / p_cam_projection.columns[1][1]) : 1.0f;
+	pc.cam_origin_inv_p00[0] = p_cam_transform.origin.x;
+	pc.cam_origin_inv_p00[1] = p_cam_transform.origin.y;
+	pc.cam_origin_inv_p00[2] = p_cam_transform.origin.z;
+	pc.cam_origin_inv_p00[3] = inv_p00;
+	pc.cam_right_inv_p11[0] = right.x;
+	pc.cam_right_inv_p11[1] = right.y;
+	pc.cam_right_inv_p11[2] = right.z;
+	pc.cam_right_inv_p11[3] = inv_p11;
+	pc.cam_up[0] = up.x;
+	pc.cam_up[1] = up.y;
+	pc.cam_up[2] = up.z;
+	pc.cam_fwd[0] = fwd.x;
+	pc.cam_fwd[1] = fwd.y;
+	pc.cam_fwd[2] = fwd.z;
+	for (int i = 0; i < 4; i++) {
+		pc.c0[i] = last_c0_origin_extent[i];
+		pc.c1[i] = last_c1_origin_extent[i];
+	}
+	pc.screen_size[0] = uint32_t(screen_size.x);
+	pc.screen_size[1] = uint32_t(screen_size.y);
+
+	rd->draw_command_begin_label("Lumen Global SDF Debug Visualization");
+	RD::ComputeListID list = rd->compute_list_begin();
+	rd->compute_list_bind_compute_pipeline(list, sdf_vis_pipeline);
+	rd->compute_list_bind_uniform_set(list, set, 0);
+	rd->compute_list_set_push_constant(list, &pc, sizeof(pc));
+	rd->compute_list_dispatch_threads(list, screen_size.x, screen_size.y, 1);
+	rd->compute_list_end();
+	rd->draw_command_end_label();
 }

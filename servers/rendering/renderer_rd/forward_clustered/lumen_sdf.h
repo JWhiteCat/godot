@@ -36,6 +36,7 @@
 #include "servers/rendering/renderer_rd/shaders/forward_clustered/lumen_hair_voxel_build.glsl.gen.h"
 #include "servers/rendering/renderer_rd/shaders/forward_clustered/lumen_heightfield_build.glsl.gen.h"
 #include "servers/rendering/renderer_rd/shaders/forward_clustered/lumen_mesh_sdf_gen.glsl.gen.h"
+#include "servers/rendering/renderer_rd/shaders/forward_clustered/lumen_sdf_vis.glsl.gen.h"
 #include "servers/rendering/renderer_rd/storage_rd/render_scene_buffers_rd.h"
 #include "servers/rendering/renderer_scene_render.h"
 
@@ -101,6 +102,10 @@ class LumenSDF {
 	RID hair_voxel_version;
 	RID hair_voxel_pipeline;
 
+	LumenSdfVisShaderRD sdf_vis_shader;
+	RID sdf_vis_version;
+	RID sdf_vis_pipeline;
+
 	RID mesh_sdf_atlas;
 	RID global_sdf;
 	RID heightfield_tex;
@@ -111,6 +116,8 @@ class LumenSDF {
 	RID sdf_ubo;
 	RID dummy_storage_buffer;
 
+	float last_c0_origin_extent[4] = {};
+	float last_c1_origin_extent[4] = {};
 	float hf_origin_inv_size[4] = {};
 	float hf_y_meta[4] = {};
 	float hair_min_en[4] = {};
@@ -149,6 +156,11 @@ public:
 			uint64_t p_frame,
 			bool p_build_sdf = true,
 			bool p_build_heightfield = true);
+
+	void render_debug_vis(
+			const Ref<RenderSceneBuffersRD> &p_buffers,
+			const Transform3D &p_cam_transform,
+			const Projection &p_cam_projection);
 };
 
 } // namespace RendererSceneRenderImplementation

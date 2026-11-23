@@ -78,10 +78,10 @@ LumenSceneRT::~LumenSceneRT() {
 	}
 	dynamic_blases.clear();
 
-	if (tlas.is_valid()) {
+	if (tlas.is_valid() && rd->acceleration_structure_is_valid(tlas)) {
 		rd->free_rid(tlas);
 	}
-	if (dummy_blas.is_valid()) {
+	if (dummy_blas.is_valid() && rd->acceleration_structure_is_valid(dummy_blas)) {
 		rd->free_rid(dummy_blas);
 	}
 	if (dummy_vertex_buffer.is_valid()) {
@@ -122,10 +122,10 @@ void LumenSceneRT::_ensure_dummy_blas() {
 
 void LumenSceneRT::_free_static_blas(StaticBLAS &r_entry) {
 	RD *rd = RD::get_singleton();
-	if (r_entry.blas.is_valid()) {
+	if (r_entry.blas.is_valid() && rd->acceleration_structure_is_valid(r_entry.blas)) {
 		rd->free_rid(r_entry.blas);
-		r_entry.blas = RID();
 	}
+	r_entry.blas = RID();
 	for (RID buf : r_entry.unpacked_vertex_buffers) {
 		if (buf.is_valid()) {
 			rd->free_rid(buf);
@@ -137,10 +137,10 @@ void LumenSceneRT::_free_static_blas(StaticBLAS &r_entry) {
 void LumenSceneRT::_free_dynamic_blas(DynamicBLAS &r_entry) {
 	RD *rd = RD::get_singleton();
 	for (int i = 0; i < 2; i++) {
-		if (r_entry.blas[i].is_valid()) {
+		if (r_entry.blas[i].is_valid() && rd->acceleration_structure_is_valid(r_entry.blas[i])) {
 			rd->free_rid(r_entry.blas[i]);
-			r_entry.blas[i] = RID();
 		}
+		r_entry.blas[i] = RID();
 		r_entry.bound_buffers[i].clear();
 		r_entry.last_built_change[i] = 0;
 	}
@@ -154,8 +154,9 @@ RID LumenSceneRT::_get_or_build_static_blas(RID p_mesh, uint64_t p_frame) {
 		return RID();
 	}
 
+	RD *rd = RD::get_singleton();
 	StaticBLAS *existing = static_blases.getptr(p_mesh);
-	if (existing && existing->geometry_version == version && existing->blas.is_valid()) {
+	if (existing && existing->geometry_version == version && existing->blas.is_valid() && rd->acceleration_structure_is_valid(existing->blas)) {
 		existing->last_used_frame = p_frame;
 		return existing->blas;
 	}
@@ -167,7 +168,6 @@ RID LumenSceneRT::_get_or_build_static_blas(RID p_mesh, uint64_t p_frame) {
 		existing = static_blases.getptr(p_mesh);
 	}
 
-	RD *rd = RD::get_singleton();
 	LocalVector<RD::AccelerationStructureGeometry> geoms;
 	geoms.reserve(surfaces.size());
 
@@ -262,9 +262,10 @@ RID LumenSceneRT::_get_or_build_dynamic_blas(RID p_mesh, RID p_mesh_instance, ui
 		max_change = MAX(max_change, s.last_change);
 	}
 
+	RD *rd = RD::get_singleton();
 	int slot = -1;
 	for (int i = 0; i < 2; i++) {
-		if (entry->blas[i].is_valid() && entry->bound_buffers[i].size() == surfaces.size()) {
+		if (entry->blas[i].is_valid() && rd->acceleration_structure_is_valid(entry->blas[i]) && entry->bound_buffers[i].size() == surfaces.size()) {
 			bool match = true;
 			for (uint32_t s = 0; s < surfaces.size(); s++) {
 				if (entry->bound_buffers[i][s] != surfaces[s].vertex_buffer) {
@@ -279,13 +280,12 @@ RID LumenSceneRT::_get_or_build_dynamic_blas(RID p_mesh, RID p_mesh_instance, ui
 		}
 	}
 
-	RD *rd = RD::get_singleton();
 	if (slot < 0) {
-		slot = entry->blas[0].is_null() ? 0 : (entry->blas[1].is_null() ? 1 : 0);
-		if (entry->blas[slot].is_valid()) {
+		slot = (entry->blas[0].is_null() || !rd->acceleration_structure_is_valid(entry->blas[0])) ? 0 : ((entry->blas[1].is_null() || !rd->acceleration_structure_is_valid(entry->blas[1])) ? 1 : 0);
+		if (entry->blas[slot].is_valid() && rd->acceleration_structure_is_valid(entry->blas[slot])) {
 			rd->free_rid(entry->blas[slot]);
-			entry->blas[slot] = RID();
 		}
+		entry->blas[slot] = RID();
 		entry->bound_buffers[slot].clear();
 
 		LocalVector<RD::AccelerationStructureGeometry> geoms;
@@ -582,8 +582,12 @@ void LumenSceneRT::update(
 			}
 		}
 		const uint32_t needed = MAX(64u, tlas_instances.size());
+		if (tlas.is_valid() && !rd->acceleration_structure_is_valid(tlas)) {
+			tlas = RID();
+			tlas_capacity = 0;
+		}
 		if (tlas.is_null() || tlas_capacity < needed) {
-			if (tlas.is_valid()) {
+			if (tlas.is_valid() && rd->acceleration_structure_is_valid(tlas)) {
 				rd->free_rid(tlas);
 			}
 			tlas_capacity = Math::next_power_of_2(needed);

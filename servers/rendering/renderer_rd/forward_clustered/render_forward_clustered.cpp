@@ -2526,6 +2526,31 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
 						lumen_reflections->render(rb, rb_data->lumen_reflection_state, rb_data->lumen_gi_state, *lumen_scene_rt, lumen_sdf, rp);
 						lumen_fl_rp = rp;
 						lumen_fl_ready = true;
+					} else if (rb->has_texture(SNAME("lumen_reflections"), SNAME("specular_indirect"))) {
+						rb->clear_context(SNAME("lumen_reflections"));
+						rb->clear_context(SNAME("lumen_front_layer"));
+						rb_data->lumen_reflection_state = LumenReflectionState();
+					}
+					if (!lumen_gi_active && rb->has_texture(SNAME("lumen_gi"), SNAME("diffuse_indirect"))) {
+						rb->clear_context(SNAME("lumen_gi"));
+						rb_data->lumen_gi_state = LumenGIState();
+					}
+					if (get_debug_draw_mode() == RSE::VIEWPORT_DEBUG_DRAW_LUMEN_DISTANCE_FIELD && lumen_sdf) {
+						lumen_sdf->render_debug_vis(rb, gp.cam_transform, gp.cam_projection);
+					}
+				} else {
+					// Reclaim all Lumen per-viewport GPU textures cleanly when Lumen is toggled off.
+					if (rb->has_texture(SNAME("lumen_gi"), SNAME("diffuse_indirect"))) {
+						rb->clear_context(SNAME("lumen_gi"));
+						rb_data->lumen_gi_state = LumenGIState();
+					}
+					if (rb->has_texture(SNAME("lumen_reflections"), SNAME("specular_indirect"))) {
+						rb->clear_context(SNAME("lumen_reflections"));
+						rb->clear_context(SNAME("lumen_front_layer"));
+						rb_data->lumen_reflection_state = LumenReflectionState();
+					}
+					if (rb->has_texture(SNAME("lumen_sdf"), SNAME("global_sdf_vis"))) {
+						rb->clear_context(SNAME("lumen_sdf"));
 					}
 				}
 			} else {

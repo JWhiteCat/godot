@@ -8,7 +8,13 @@
 
 **阶段 3 已实现并通过 RX 7900 XTX 硬件动态 GI 验收。** 新增 `Environment` Lumen 接口、`LumenSceneRT` 静/动态（蒙皮）BLAS/TLAS 管理、Surface Cache 阴影直接光与多次漫反射 Radiosity、双级联世界空间 Radiance Cache、屏幕探针重要性采样与混合追踪、短程接触 AO 及双边时空滤波。12/12 项硬件 GI 专项检查（红墙离屏反光、纯硬件路径隔离、开关门、自发光移动与 0.15% 删除衰减、多次漫反射消融、天光室内外遮蔽、蒙皮动态 BLAS）与 52/52 项阶段 2 回归全部通过（提交 `56050a46d5`）。[阶段 3 实测记录](misc/lumen_reference/Phase3/RESULTS.md)
 
-**阶段 4 已实现并通过 RX 7900 XTX 硬件反射验收。** 新增 `LumenReflections`（Surface Cache 着色、逐命中阴影与 GGX 命中点着色、光滑/粗糙度阶梯与粗糙 GI 过渡、镜中镜多次递归反弹、透明玻璃射线折射、关闭动态 GI 的独立反射及粗糙度自适应时空降噪）。6/6 项硬件反射专项与 16/16 项缓存压力回归全部通过。[阶段 4 实测记录](misc/lumen_reference/Phase4/RESULTS.md)
+**阶段 4 已实现并通过 RX 7900 XTX 硬件反射验收。** 新增 `LumenReflections`（Surface Cache 着色、逐命中阴影与 GGX 命中点着色、光滑/粗糙度阶梯与粗糙 GI 过渡、镜中镜多次递归反弹、透明玻璃射线折射、关闭动态 GI 的独立反射及粗糙度自适应时空降噪）。6/6 项硬件反射专项与 16/16 项缓存压力回归全部通过（提交 `ec622be6f9`）。[阶段 4 实测记录](misc/lumen_reference/Phase4/RESULTS.md)
+
+**阶段 5 已实现并通过 RX 7900 XTX 纯软件距离场验收。** 新增 `LumenSDF`（256-brick LRU `16³` Mesh SDF 硬件计算生成 + 双级联 `64×64×128` Global SDF）与两级软件追踪，强制软件模式零硬件加速结构依赖，10/10 项软件专项（99.3% 软硬光度一致、4,700× 薄壁遮挡、32.7× 蒙皮动态重算、纯软件多跳镜面）全部通过（提交 `74abc6b47b`）。[阶段 5 实测记录](misc/lumen_reference/Phase5/RESULTS.md)
+
+**阶段 6 已实现并通过 RX 7900 XTX 特殊材质、大世界与替代终采集器验收。** 完整覆盖双面植被、次表面、清漆、各向异性、多 closure、前层半透明/单层水反射、透明体积 GI 注入体积雾、128×128 高度场、64³ 发丝体素、隐藏远场代理取证、300m 跨区收敛、多视图与探针共存，以及 Irradiance Field 与实验性 ReSTIR Gather（含软件自动回退），14/14 项专项全过（提交 `66e0cf3794`）。[阶段 6 实测记录](misc/lumen_reference/Phase6/RESULTS.md)
+
+**阶段 7 已全部完成并结项交付。** 提供全部 9 项 Lumen 调试可视化（含 3D Global SDF 步进视图），在 RX 7900 XTX 上实测 1080p 软/硬件四档质量分阶段 GPU 耗时（High 档 HW 4.18 ms / SW 4.38 ms）、关闭功能即时回收 336.34 MiB 显存、600 帧动态流送/生灭压测零错误且显存漂移仅 0.017 MiB，重跑阶段 2 与阶段 1 旧项目 124/124 零回归，并构建冒烟验证最终专用编辑器 `bin/godot.windows.editor.x86_64.lumen.exe`。[阶段 7 实测记录](misc/lumen_reference/Phase7/RESULTS.md) · [完整功能结项矩阵](misc/lumen_reference/Phase7/FINAL_MATRIX.md)
 
 每完成一个可独立验证的阶段性成果，就将对应改动和验证记录提交到当前开发分支，并在进度汇报中注明提交号。
 
@@ -97,7 +103,7 @@
 | **4 · 硬件反射** | 已实现 Surface Cache 着色、命中点着色、光滑与粗糙反射、独立反射、多次镜面与受支持的折射反弹。 | 已在 RX 7900 XTX 通过 6/6 硬件反射实测与缓存压测回归。[实测记录](misc/lumen_reference/Phase4/RESULTS.md) |
 | **5 · 软件距离场** | 已实现网格距离场生成与流送、几何实例变换、全局级联、近场细节追踪与全局追踪，接入共用光照和反射。 | 已在 RX 7900 XTX 强制软件模式通过 10/10 实测（含薄墙、重叠、蒙皮动态重算、软件多跳镜面及 99.3% 软硬一致性），确认无硬件加速结构依赖。[实测记录](misc/lumen_reference/Phase5/RESULTS.md) |
 | **6 · 特殊功能与替代路径** | 已覆盖双面植被与次表面、清漆、各向异性、分层多 closure、毛发体素、前层半透明/单层水、透明体积 GI 与体积雾；实现高度场、隐藏远场代理与命中取证、300m 瞬移收敛、多视图与探针共存；实现 Irradiance Field Gather 与受 Vulkan HW RT 门控的实验性 ReSTIR Gather（含软件自动回退）。 | 已在 RX 7900 XTX 通过 14/14 专项实测，零报错。[实测记录](misc/lumen_reference/Phase6/RESULTS.md) |
-| **7 · 工具、性能与回归** | 提供卡片覆盖、距离场、探针、光线命中来源、远场和失效区域的可视化，完成质量分档、资源释放、流送与长时间运行测试。 | 汇总完整矩阵、画质差异、GPU 时间、显存、旧项目回归与已知限制。 |
+| **7 · 工具、性能与回归** | 已实现全部 9 项 Lumen 调试视图（含 3D 距离场步进可视化）、四档质量预设、关闭功能主动显存回收与 `LumenSceneRT` 动态 BLAS 生命周期加固，并完成 1080p 基准、600 帧动态压测与专用编辑器构建。 | 已在 RX 7900 XTX 通过 4/4 阶段 7 专项（9/9 视图、1080p HW/SW 四档、336.34 MiB 回收、600 帧零错误）与 124/124 旧项目零回归，交付最终编辑器。[实测记录](misc/lumen_reference/Phase7/RESULTS.md) · [结项矩阵](misc/lumen_reference/Phase7/FINAL_MATRIX.md) |
 
 ## 6. 最终验收与交付物
 

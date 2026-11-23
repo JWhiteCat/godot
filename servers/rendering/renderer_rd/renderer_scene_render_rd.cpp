@@ -1126,13 +1126,54 @@ void RendererSceneRenderRD::_render_buffers_debug_draw(const RenderDataRD *p_ren
 		}
 	}
 
-	if (debug_draw == RSE::VIEWPORT_DEBUG_DRAW_LUMEN_ALBEDO || debug_draw == RSE::VIEWPORT_DEBUG_DRAW_LUMEN_DIRECT_LIGHT || debug_draw == RSE::VIEWPORT_DEBUG_DRAW_LUMEN_SURFACE_CACHE) {
-		const bool show_cards = debug_draw == RSE::VIEWPORT_DEBUG_DRAW_LUMEN_SURFACE_CACHE;
-		const StringName scope = show_cards ? SNAME("lumen_surface_cache") : SNAME("lumen_deferred");
-		const StringName texture = show_cards ? SNAME("albedo_valid") : (debug_draw == RSE::VIEWPORT_DEBUG_DRAW_LUMEN_ALBEDO ? SNAME("albedo_metallic") : SNAME("direct"));
-		if (rb->get_view_count() == 1 && rb->has_texture(scope, texture)) {
+	if (debug_draw >= RSE::VIEWPORT_DEBUG_DRAW_LUMEN_ALBEDO && debug_draw <= RSE::VIEWPORT_DEBUG_DRAW_LUMEN_DISTANCE_FIELD) {
+		StringName scope;
+		StringName texture;
+		bool tonemap = true;
+		switch (debug_draw) {
+			case RSE::VIEWPORT_DEBUG_DRAW_LUMEN_ALBEDO:
+				scope = SNAME("lumen_deferred");
+				texture = SNAME("albedo_metallic");
+				break;
+			case RSE::VIEWPORT_DEBUG_DRAW_LUMEN_DIRECT_LIGHT:
+				scope = SNAME("lumen_deferred");
+				texture = SNAME("direct");
+				break;
+			case RSE::VIEWPORT_DEBUG_DRAW_LUMEN_SURFACE_CACHE:
+				scope = SNAME("lumen_surface_cache");
+				texture = SNAME("albedo_valid");
+				break;
+			case RSE::VIEWPORT_DEBUG_DRAW_LUMEN_DIFFUSE_INDIRECT:
+				scope = SNAME("lumen_gi");
+				texture = SNAME("diffuse_indirect");
+				break;
+			case RSE::VIEWPORT_DEBUG_DRAW_LUMEN_REFLECTIONS:
+				scope = SNAME("lumen_reflections");
+				texture = SNAME("specular_indirect");
+				break;
+			case RSE::VIEWPORT_DEBUG_DRAW_LUMEN_SHORT_RANGE_AO:
+				scope = SNAME("lumen_gi");
+				texture = SNAME("short_range_ao");
+				break;
+			case RSE::VIEWPORT_DEBUG_DRAW_LUMEN_RADIANCE_CACHE:
+				scope = SNAME("lumen_gi");
+				texture = SNAME("radiance_cache");
+				break;
+			case RSE::VIEWPORT_DEBUG_DRAW_LUMEN_HIT_SOURCE:
+				scope = SNAME("lumen_gi");
+				texture = SNAME("hit_source");
+				tonemap = false;
+				break;
+			case RSE::VIEWPORT_DEBUG_DRAW_LUMEN_DISTANCE_FIELD:
+				scope = SNAME("lumen_sdf");
+				texture = SNAME("global_sdf_vis");
+				break;
+			default:
+				break;
+		}
+		if (rb->get_view_count() == 1 && !scope.is_empty() && rb->has_texture(scope, texture)) {
 			const Size2i size = texture_storage->render_target_get_size(render_target);
-			copy_effects->copy_to_fb_rect(rb->get_texture_slice(scope, texture, 0, 0), texture_storage->render_target_get_rd_framebuffer(render_target), Rect2i(Point2i(), size), false, false, false, true, RID(), false, true);
+			copy_effects->copy_to_fb_rect(rb->get_texture_slice(scope, texture, 0, 0), texture_storage->render_target_get_rd_framebuffer(render_target), Rect2i(Point2i(), size), false, false, false, true, RID(), false, tonemap);
 		}
 	}
 

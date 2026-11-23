@@ -5622,6 +5622,24 @@
 		<constant name="VIEWPORT_DEBUG_DRAW_LUMEN_SURFACE_CACHE" value="31" enum="ViewportDebugDraw">
 			Displays the albedo atlas of resident surface cards, including offscreen meshes when [member ProjectSettings.rendering/renderer/lumen/deferred_enabled] is enabled and the buffer is available.
 		</constant>
+		<constant name="VIEWPORT_DEBUG_DRAW_LUMEN_DIFFUSE_INDIRECT" value="32" enum="ViewportDebugDraw">
+			Displays the Lumen diffuse indirect global illumination buffer before material albedo multiplication.
+		</constant>
+		<constant name="VIEWPORT_DEBUG_DRAW_LUMEN_REFLECTIONS" value="33" enum="ViewportDebugDraw">
+			Displays the Lumen specular indirect reflections buffer.
+		</constant>
+		<constant name="VIEWPORT_DEBUG_DRAW_LUMEN_SHORT_RANGE_AO" value="34" enum="ViewportDebugDraw">
+			Displays the Lumen short-range contact ambient occlusion and bent normal buffer.
+		</constant>
+		<constant name="VIEWPORT_DEBUG_DRAW_LUMEN_RADIANCE_CACHE" value="35" enum="ViewportDebugDraw">
+			Displays the Lumen world-space radiance cache octahedral probe atlas.
+		</constant>
+		<constant name="VIEWPORT_DEBUG_DRAW_LUMEN_HIT_SOURCE" value="36" enum="ViewportDebugDraw">
+			Displays the Lumen ray hit source classification (screen trace, hardware/software scene trace, far field, radiance cache).
+		</constant>
+		<constant name="VIEWPORT_DEBUG_DRAW_LUMEN_DISTANCE_FIELD" value="37" enum="ViewportDebugDraw">
+			Displays a ray-marched visualization of the Lumen global signed distance field cascades.
+		</constant>
 		<constant name="VIEWPORT_VRS_DISABLED" value="0" enum="ViewportVRSMode">
 			Variable rate shading is disabled.
 		</constant>
