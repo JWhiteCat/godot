@@ -92,6 +92,15 @@ class LumenGI {
 	};
 
 	enum {
+		CARD_RAD_PROBE_TRACE_HW = 0,
+		CARD_RAD_PROBE_TRACE_SW = 1,
+		CARD_RAD_PROBE_FILTER = 2,
+		CARD_RAD_COMBINE_HW = 3,
+		CARD_RAD_COMBINE_SW = 4,
+		CARD_RAD_MAX = 5,
+	};
+
+	enum {
 		INTEGRATE_MODE_TEMPORAL = 0,
 		INTEGRATE_MODE_SPATIAL_COMPOSITE = 1,
 		INTEGRATE_MODE_IRRADIANCE_FIELD = 2,
@@ -104,7 +113,7 @@ class LumenGI {
 
 	LumenCardRadiosityShaderRD card_radiosity_shader;
 	RID card_radiosity_version;
-	RID card_radiosity_pipeline[2];
+	RID card_radiosity_pipeline[CARD_RAD_MAX];
 
 	LumenRadianceCacheShaderRD radiance_cache_shader;
 	RID radiance_cache_version;

@@ -146,7 +146,13 @@ LumenGI::LumenGI() {
 	trace_modes.push_back("\n#define LUMEN_TRACE_HARDWARE\n");
 	trace_modes.push_back("\n#define LUMEN_TRACE_SOFTWARE\n");
 
-	card_radiosity_shader.initialize(trace_modes);
+	Vector<String> card_rad_modes;
+	card_rad_modes.push_back("\n#define MODE_PROBE_TRACE\n#define LUMEN_TRACE_HARDWARE\n");
+	card_rad_modes.push_back("\n#define MODE_PROBE_TRACE\n#define LUMEN_TRACE_SOFTWARE\n");
+	card_rad_modes.push_back("\n#define MODE_PROBE_FILTER\n");
+	card_rad_modes.push_back("\n#define MODE_CARD_COMBINE\n#define LUMEN_TRACE_HARDWARE\n");
+	card_rad_modes.push_back("\n#define MODE_CARD_COMBINE\n#define LUMEN_TRACE_SOFTWARE\n");
+	card_radiosity_shader.initialize(card_rad_modes);
 	card_radiosity_version = card_radiosity_shader.version_create();
 
 	radiance_cache_shader.initialize(trace_modes);
@@ -162,7 +168,8 @@ LumenGI::LumenGI() {
 	short_range_ao_version = short_range_ao_shader.version_create();
 
 	if (hw_supported) {
-		card_radiosity_pipeline[CARD_MODE_HW] = rd->compute_pipeline_create(card_radiosity_shader.version_get_shader(card_radiosity_version, CARD_MODE_HW));
+		card_radiosity_pipeline[CARD_RAD_PROBE_TRACE_HW] = rd->compute_pipeline_create(card_radiosity_shader.version_get_shader(card_radiosity_version, CARD_RAD_PROBE_TRACE_HW));
+		card_radiosity_pipeline[CARD_RAD_COMBINE_HW] = rd->compute_pipeline_create(card_radiosity_shader.version_get_shader(card_radiosity_version, CARD_RAD_COMBINE_HW));
 		radiance_cache_pipeline[CARD_MODE_HW] = rd->compute_pipeline_create(radiance_cache_shader.version_get_shader(radiance_cache_version, CARD_MODE_HW));
 		translucency_volume_pipeline[CARD_MODE_HW] = rd->compute_pipeline_create(translucency_volume_shader.version_get_shader(translucency_volume_version, CARD_MODE_HW));
 		probe_trace_pipeline[CARD_MODE_HW] = rd->compute_pipeline_create(probe_trace_shader.version_get_shader(probe_trace_version, CARD_MODE_HW));
@@ -176,7 +183,9 @@ LumenGI::LumenGI() {
 		restir_gather_pipeline[RESTIR_MODE_TEMPORAL] = rd->compute_pipeline_create(restir_gather_shader.version_get_shader(restir_gather_version, RESTIR_MODE_TEMPORAL));
 		restir_gather_pipeline[RESTIR_MODE_SPATIAL] = rd->compute_pipeline_create(restir_gather_shader.version_get_shader(restir_gather_version, RESTIR_MODE_SPATIAL));
 	}
-	card_radiosity_pipeline[CARD_MODE_SW] = rd->compute_pipeline_create(card_radiosity_shader.version_get_shader(card_radiosity_version, CARD_MODE_SW));
+	card_radiosity_pipeline[CARD_RAD_PROBE_TRACE_SW] = rd->compute_pipeline_create(card_radiosity_shader.version_get_shader(card_radiosity_version, CARD_RAD_PROBE_TRACE_SW));
+	card_radiosity_pipeline[CARD_RAD_PROBE_FILTER] = rd->compute_pipeline_create(card_radiosity_shader.version_get_shader(card_radiosity_version, CARD_RAD_PROBE_FILTER));
+	card_radiosity_pipeline[CARD_RAD_COMBINE_SW] = rd->compute_pipeline_create(card_radiosity_shader.version_get_shader(card_radiosity_version, CARD_RAD_COMBINE_SW));
 	radiance_cache_pipeline[CARD_MODE_SW] = rd->compute_pipeline_create(radiance_cache_shader.version_get_shader(radiance_cache_version, CARD_MODE_SW));
 	translucency_volume_pipeline[CARD_MODE_SW] = rd->compute_pipeline_create(translucency_volume_shader.version_get_shader(translucency_volume_version, CARD_MODE_SW));
 	probe_trace_pipeline[CARD_MODE_SW] = rd->compute_pipeline_create(probe_trace_shader.version_get_shader(probe_trace_version, CARD_MODE_SW));
@@ -298,18 +307,24 @@ void LumenGI::render(
 	const RID sc_owners = p_buffers->get_texture(sc_scope, SNAME("owners"));
 	const RID sc_bounds = p_buffers->get_texture(sc_scope, SNAME("bounds"));
 
+	const Size2i rad_probe_size(MAX(1, atlas_size.x / 4), MAX(1, atlas_size.y / 4));
 	const RID sc_direct = p_buffers->create_texture(sc_scope, SNAME("direct_diffuse"), RD::DATA_FORMAT_R16G16B16A16_SFLOAT, sc_direct_usage, RD::TEXTURE_SAMPLES_1, atlas_size, 1);
 	const RID sc_radiosity = p_buffers->create_texture(sc_scope, SNAME("radiosity"), RD::DATA_FORMAT_R16G16B16A16_SFLOAT, tex_usage, RD::TEXTURE_SAMPLES_1, atlas_size, 1);
 	const RID sc_radiance = p_buffers->create_texture(sc_scope, SNAME("radiance"), RD::DATA_FORMAT_R16G16B16A16_SFLOAT, tex_usage, RD::TEXTURE_SAMPLES_1, atlas_size, 1);
 	const RID sc_prev_radiance = p_buffers->create_texture(sc_scope, SNAME("prev_radiance"), RD::DATA_FORMAT_R16G16B16A16_SFLOAT, tex_usage, RD::TEXTURE_SAMPLES_1, atlas_size, 1);
-	const RID sc_prev_radiosity = p_buffers->create_texture(sc_scope, SNAME("prev_radiosity"), RD::DATA_FORMAT_R16G16B16A16_SFLOAT, tex_usage, RD::TEXTURE_SAMPLES_1, atlas_size, 1);
 	const RID sc_revisions = p_buffers->create_texture(sc_scope, SNAME("revisions"), RD::DATA_FORMAT_R32_UINT, tex_usage, RD::TEXTURE_SAMPLES_1, atlas_size, 1);
-	const RID sc_prev_revisions = p_buffers->create_texture(sc_scope, SNAME("prev_revisions"), RD::DATA_FORMAT_R32_UINT, tex_usage, RD::TEXTURE_SAMPLES_1, atlas_size, 1);
+
+	const RID sc_probe_rad = p_buffers->create_texture(sc_scope, SNAME("rad_probes"), RD::DATA_FORMAT_R16G16B16A16_SFLOAT, tex_usage, RD::TEXTURE_SAMPLES_1, rad_probe_size, 1);
+	const RID sc_probe_rad_prev = p_buffers->create_texture(sc_scope, SNAME("rad_probes_prev"), RD::DATA_FORMAT_R16G16B16A16_SFLOAT, tex_usage, RD::TEXTURE_SAMPLES_1, rad_probe_size, 1);
+	const RID sc_probe_rad_filt = p_buffers->create_texture(sc_scope, SNAME("rad_probes_filtered"), RD::DATA_FORMAT_R16G16B16A16_SFLOAT, tex_usage, RD::TEXTURE_SAMPLES_1, rad_probe_size, 1);
+	const RID sc_probe_nd = p_buffers->create_texture(sc_scope, SNAME("rad_probes_nd"), RD::DATA_FORMAT_R16G16B16A16_SFLOAT, tex_usage, RD::TEXTURE_SAMPLES_1, rad_probe_size, 1);
+	const RID sc_probe_rev = p_buffers->create_texture(sc_scope, SNAME("rad_probes_rev"), RD::DATA_FORMAT_R32_UINT, tex_usage, RD::TEXTURE_SAMPLES_1, rad_probe_size, 1);
+	const RID sc_probe_rev_prev = p_buffers->create_texture(sc_scope, SNAME("rad_probes_rev_prev"), RD::DATA_FORMAT_R32_UINT, tex_usage, RD::TEXTURE_SAMPLES_1, rad_probe_size, 1);
 
 	if (!r_state.card_history_valid) {
 		rd->texture_clear(sc_prev_radiance, Color(0, 0, 0, 0), 0, 1, 0, 1);
-		rd->texture_clear(sc_prev_radiosity, Color(0, 0, 0, 0), 0, 1, 0, 1);
-		rd->texture_clear(sc_prev_revisions, Color(0, 0, 0, 0), 0, 1, 0, 1);
+		rd->texture_clear(sc_probe_rad_prev, Color(0, 0, 0, 0), 0, 1, 0, 1);
+		rd->texture_clear(sc_probe_rev_prev, Color(0, 0, 0, 0), 0, 1, 0, 1);
 		r_state.card_history_valid = true;
 	}
 
@@ -345,63 +360,122 @@ void LumenGI::render(
 		feature_flags |= 1u << 9u;
 	}
 
-	// PASS 1: Surface Cache shadowed direct lighting + multi-bounce radiosity.
+	// PASS 1: UE-style Surface Cache Radiosity (4x4 Probe Trace -> Bilateral Spatial Filter -> Per-Texel Direct + Upsample Combine).
 	{
 		rd->draw_command_begin_label("Lumen Surface Cache Direct + Radiosity");
-		RID shader_rid = card_radiosity_shader.version_get_shader(card_radiosity_version, trace_mode);
-		LocalVector<RD::Uniform> uniforms;
-		uniforms.push_back(_make_sampler_tex(0, nearest_sampler, sc_albedo));
-		uniforms.push_back(_make_sampler_tex(1, nearest_sampler, sc_normal));
-		uniforms.push_back(_make_sampler_tex(2, nearest_sampler, sc_orm));
-		uniforms.push_back(_make_sampler_tex(3, nearest_sampler, sc_emission));
-		uniforms.push_back(_make_sampler_tex(4, nearest_sampler, sc_depth));
-		uniforms.push_back(_make_sampler_tex(5, nearest_sampler, sc_owners));
-		uniforms.push_back(_make_sampler_tex(6, nearest_sampler, sc_bounds));
-		uniforms.push_back(_make_sampler_tex(7, nearest_sampler, sc_prev_radiance));
-		uniforms.push_back(_make_sampler_tex(8, nearest_sampler, sc_prev_radiosity));
-		uniforms.push_back(_make_sampler_tex(9, nearest_sampler, sc_prev_revisions));
-		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_IMAGE, 10, sc_direct));
-		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_IMAGE, 11, sc_radiosity));
-		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_IMAGE, 12, sc_radiance));
-		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_IMAGE, 13, sc_revisions));
-		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 14, p_scene_rt.get_light_buffer()));
-		uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 15, p_scene_rt.get_instance_buffer()));
-		if (use_hw) {
-			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_ACCELERATION_STRUCTURE, 16, p_scene_rt.get_tlas()));
-		} else {
-			uniforms.push_back(_make_sampler_tex(24, linear_sampler, p_sdf->get_mesh_sdf_atlas()));
-			uniforms.push_back(_make_sampler_tex(25, linear_sampler, p_sdf->get_global_sdf()));
-			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 26, p_sdf->get_instance_buffer()));
-			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_UNIFORM_BUFFER, 27, p_sdf->get_sdf_ubo()));
+		CardRadiosityPushConstant pc = {};
+		pc.light_count = p_scene_rt.get_light_count();
+		pc.tile_size = LumenSurfaceCache::PAGE_SIZE;
+		pc.columns = LumenSurfaceCache::COLUMNS;
+		pc.frame_index = r_state.frame_index;
+		pc.flags = feature_flags & 0xFu;
+		pc.sky_energy = p_params.sky_energy;
+		pc.radiance_border_size = p_params.radiance_border_size;
+		pc.ibl_exposure = p_params.ibl_exposure;
+		pc.sky_color[0] = p_params.sky_color.r;
+		pc.sky_color[1] = p_params.sky_color.g;
+		pc.sky_color[2] = p_params.sky_color.b;
+		pc.sky_color[3] = 1.0f;
+
+		// Pass 1A: Trace 8 stratified cosine-weighted hemisphere rays per 4x4 Radiosity Probe.
+		{
+			const int probe_mode = use_hw ? CARD_RAD_PROBE_TRACE_HW : CARD_RAD_PROBE_TRACE_SW;
+			RID shader_rid = card_radiosity_shader.version_get_shader(card_radiosity_version, probe_mode);
+			LocalVector<RD::Uniform> uniforms;
+			uniforms.push_back(_make_sampler_tex(0, nearest_sampler, sc_albedo));
+			uniforms.push_back(_make_sampler_tex(1, nearest_sampler, sc_normal));
+			uniforms.push_back(_make_sampler_tex(4, nearest_sampler, sc_depth));
+			uniforms.push_back(_make_sampler_tex(5, nearest_sampler, sc_owners));
+			uniforms.push_back(_make_sampler_tex(6, nearest_sampler, sc_bounds));
+			uniforms.push_back(_make_sampler_tex(7, nearest_sampler, sc_prev_radiance));
+			uniforms.push_back(_make_sampler_tex(8, nearest_sampler, sc_probe_rad_prev));
+			uniforms.push_back(_make_sampler_tex(9, nearest_sampler, sc_probe_rev_prev));
+			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_IMAGE, 10, sc_probe_rad));
+			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_IMAGE, 11, sc_probe_nd));
+			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_IMAGE, 12, sc_probe_rev));
+			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 15, p_scene_rt.get_instance_buffer()));
+			if (use_hw) {
+				uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_ACCELERATION_STRUCTURE, 16, p_scene_rt.get_tlas()));
+			} else {
+				uniforms.push_back(_make_sampler_tex(24, linear_sampler, p_sdf->get_mesh_sdf_atlas()));
+				uniforms.push_back(_make_sampler_tex(25, linear_sampler, p_sdf->get_global_sdf()));
+				uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 26, p_sdf->get_instance_buffer()));
+				uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_UNIFORM_BUFFER, 27, p_sdf->get_sdf_ubo()));
+			}
+			uniforms.push_back(_make_sampler_tex(17, linear_sampler, sky_tex));
+
+			RID set = us_cache->get_cache_vec(shader_rid, 0, uniforms);
+			if (set.is_valid()) {
+				RD::ComputeListID list = rd->compute_list_begin();
+				rd->compute_list_bind_compute_pipeline(list, card_radiosity_pipeline[probe_mode]);
+				rd->compute_list_bind_uniform_set(list, set, 0);
+				rd->compute_list_set_push_constant(list, &pc, sizeof(pc));
+				rd->compute_list_dispatch_threads(list, rad_probe_size.x, rad_probe_size.y, 1);
+				rd->compute_list_end();
+			}
 		}
-		uniforms.push_back(_make_sampler_tex(17, linear_sampler, sky_tex));
 
-		RID set = us_cache->get_cache_vec(shader_rid, 0, uniforms);
-		if (set.is_valid()) {
-			CardRadiosityPushConstant pc = {};
-			pc.light_count = p_scene_rt.get_light_count();
-			pc.tile_size = LumenSurfaceCache::PAGE_SIZE;
-			pc.columns = LumenSurfaceCache::COLUMNS;
-			pc.frame_index = r_state.frame_index;
-			pc.flags = feature_flags & 0xFu;
-			pc.sky_energy = p_params.sky_energy;
-			pc.radiance_border_size = p_params.radiance_border_size;
-			pc.ibl_exposure = p_params.ibl_exposure;
-			pc.sky_color[0] = p_params.sky_color.r;
-			pc.sky_color[1] = p_params.sky_color.g;
-			pc.sky_color[2] = p_params.sky_color.b;
-			pc.sky_color[3] = 1.0f;
+		// Pass 1B: 5x5 bilateral spatial filter across neighboring 4x4 probes within each card tile.
+		{
+			RID shader_rid = card_radiosity_shader.version_get_shader(card_radiosity_version, CARD_RAD_PROBE_FILTER);
+			LocalVector<RD::Uniform> uniforms;
+			uniforms.push_back(_make_sampler_tex(0, nearest_sampler, sc_probe_rad));
+			uniforms.push_back(_make_sampler_tex(1, nearest_sampler, sc_probe_nd));
+			uniforms.push_back(_make_sampler_tex(2, nearest_sampler, sc_bounds));
+			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_IMAGE, 3, sc_probe_rad_filt));
 
-			RD::ComputeListID list = rd->compute_list_begin();
-			rd->compute_list_bind_compute_pipeline(list, card_radiosity_pipeline[trace_mode]);
-			rd->compute_list_bind_uniform_set(list, set, 0);
-			rd->compute_list_set_push_constant(list, &pc, sizeof(pc));
-			rd->compute_list_dispatch_threads(list, atlas_size.x, atlas_size.y, 1);
-			rd->compute_list_end();
+			RID set = us_cache->get_cache_vec(shader_rid, 0, uniforms);
+			if (set.is_valid()) {
+				RD::ComputeListID list = rd->compute_list_begin();
+				rd->compute_list_bind_compute_pipeline(list, card_radiosity_pipeline[CARD_RAD_PROBE_FILTER]);
+				rd->compute_list_bind_uniform_set(list, set, 0);
+				rd->compute_list_set_push_constant(list, &pc, sizeof(pc));
+				rd->compute_list_dispatch_threads(list, rad_probe_size.x, rad_probe_size.y, 1);
+				rd->compute_list_end();
+			}
+		}
 
-			rd->texture_copy(sc_radiance, sc_prev_radiance, Vector3(), Vector3(), Vector3(atlas_size.x, atlas_size.y, 1), 0, 0, 0, 0);
-			rd->texture_copy(sc_radiosity, sc_prev_radiosity, Vector3(), Vector3(), Vector3(atlas_size.x, atlas_size.y, 1), 0, 0, 0, 0);
-			rd->texture_copy(sc_revisions, sc_prev_revisions, Vector3(), Vector3(), Vector3(atlas_size.x, atlas_size.y, 1), 0, 0, 0, 0);
+		// Pass 1C: Per-texel shadowed direct lighting + bilinear bilateral radiosity probe upsampling.
+		{
+			const int combine_mode = use_hw ? CARD_RAD_COMBINE_HW : CARD_RAD_COMBINE_SW;
+			RID shader_rid = card_radiosity_shader.version_get_shader(card_radiosity_version, combine_mode);
+			LocalVector<RD::Uniform> uniforms;
+			uniforms.push_back(_make_sampler_tex(0, nearest_sampler, sc_albedo));
+			uniforms.push_back(_make_sampler_tex(1, nearest_sampler, sc_normal));
+			uniforms.push_back(_make_sampler_tex(2, nearest_sampler, sc_orm));
+			uniforms.push_back(_make_sampler_tex(3, nearest_sampler, sc_emission));
+			uniforms.push_back(_make_sampler_tex(4, nearest_sampler, sc_depth));
+			uniforms.push_back(_make_sampler_tex(5, nearest_sampler, sc_owners));
+			uniforms.push_back(_make_sampler_tex(6, nearest_sampler, sc_bounds));
+			uniforms.push_back(_make_sampler_tex(7, nearest_sampler, sc_probe_rad_filt));
+			uniforms.push_back(_make_sampler_tex(8, nearest_sampler, sc_probe_nd));
+			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_IMAGE, 10, sc_direct));
+			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_IMAGE, 11, sc_radiosity));
+			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_IMAGE, 12, sc_radiance));
+			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_IMAGE, 13, sc_revisions));
+			uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 14, p_scene_rt.get_light_buffer()));
+			if (use_hw) {
+				uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_ACCELERATION_STRUCTURE, 16, p_scene_rt.get_tlas()));
+			} else {
+				uniforms.push_back(_make_sampler_tex(24, linear_sampler, p_sdf->get_mesh_sdf_atlas()));
+				uniforms.push_back(_make_sampler_tex(25, linear_sampler, p_sdf->get_global_sdf()));
+				uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_STORAGE_BUFFER, 26, p_sdf->get_instance_buffer()));
+				uniforms.push_back(RD::Uniform(RD::UNIFORM_TYPE_UNIFORM_BUFFER, 27, p_sdf->get_sdf_ubo()));
+			}
+
+			RID set = us_cache->get_cache_vec(shader_rid, 0, uniforms);
+			if (set.is_valid()) {
+				RD::ComputeListID list = rd->compute_list_begin();
+				rd->compute_list_bind_compute_pipeline(list, card_radiosity_pipeline[combine_mode]);
+				rd->compute_list_bind_uniform_set(list, set, 0);
+				rd->compute_list_set_push_constant(list, &pc, sizeof(pc));
+				rd->compute_list_dispatch_threads(list, atlas_size.x, atlas_size.y, 1);
+				rd->compute_list_end();
+
+				rd->texture_copy(sc_radiance, sc_prev_radiance, Vector3(), Vector3(), Vector3(atlas_size.x, atlas_size.y, 1), 0, 0, 0, 0);
+				rd->texture_copy(sc_probe_rad, sc_probe_rad_prev, Vector3(), Vector3(), Vector3(rad_probe_size.x, rad_probe_size.y, 1), 0, 0, 0, 0);
+				rd->texture_copy(sc_probe_rev, sc_probe_rev_prev, Vector3(), Vector3(), Vector3(rad_probe_size.x, rad_probe_size.y, 1), 0, 0, 0, 0);
+			}
 		}
 		rd->draw_command_end_label();
 	}

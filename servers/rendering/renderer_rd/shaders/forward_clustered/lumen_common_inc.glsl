@@ -229,40 +229,76 @@ bool lumen_sample_surface_cache(
 			continue;
 		}
 		vec2 tile_uv = clamp(ndc * 0.5 + 0.5, 0.0, 0.9999);
-		ivec2 local_px = clamp(ivec2(tile_uv * float(tile_size)), ivec2(0), ivec2(int(tile_size) - 1));
+		vec2 fcoord = tile_uv * float(tile_size) - 0.5;
+		ivec2 p0 = clamp(ivec2(floor(fcoord)), ivec2(0), ivec2(int(tile_size) - 1));
+		ivec2 p1 = min(p0 + ivec2(1), ivec2(int(tile_size) - 1));
+		vec2 f = clamp(fcoord - floor(fcoord), vec2(0.0), vec2(1.0));
 		int page = base_page + int(face);
 		ivec2 tile_origin = ivec2((page % int(columns)) * int(tile_size), (page / int(columns)) * int(tile_size));
-		ivec2 px = tile_origin + local_px;
+		float expected_depth = half_z + margin - dot(rel, z);
+		float depth_sigma = max(0.18, half_z * 0.18);
 
-		vec4 alb = texelFetch(albedo_atlas, px, 0);
-		if (alb.a <= 0.0) {
-			// Check 4 immediate neighbors to avoid grazing edge cracks.
+		ivec2 taps[4] = ivec2[4](
+				tile_origin + ivec2(p0.x, p0.y),
+				tile_origin + ivec2(p1.x, p0.y),
+				tile_origin + ivec2(p0.x, p1.y),
+				tile_origin + ivec2(p1.x, p1.y));
+		float bw[4] = float[4](
+				(1.0 - f.x) * (1.0 - f.y),
+				f.x * (1.0 - f.y),
+				(1.0 - f.x) * f.y,
+				f.x * f.y);
+
+		vec3 rad_sum = vec3(0.0);
+		vec3 alb_sum = vec3(0.0);
+		vec3 nrm_sum = vec3(0.0);
+		float d_err_sum = 0.0;
+		float w_sum = 0.0;
+		for (int k = 0; k < 4; k++) {
+			vec4 tap_alb = texelFetch(albedo_atlas, taps[k], 0);
+			if (tap_alb.a <= 0.0) {
+				continue;
+			}
+			float tap_d = texelFetch(depth_atlas, taps[k], 0).r;
+			float tap_err = abs(tap_d - expected_depth);
+			float w = bw[k] * exp(-tap_err / depth_sigma) + 1e-4 * bw[k];
+			rad_sum += texelFetch(radiance_atlas, taps[k], 0).rgb * w;
+			alb_sum += tap_alb.rgb * w;
+			nrm_sum += normalize(mat3(x, y, z) * (texelFetch(normal_atlas, taps[k], 0).xyz * 2.0 - 1.0)) * w;
+			d_err_sum += tap_err * w;
+			w_sum += w;
+		}
+
+		if (w_sum <= 1e-6) {
+			// Fallback immediate neighbors to avoid grazing edge cracks.
+			ivec2 local_px = clamp(ivec2(tile_uv * float(tile_size)), ivec2(0), ivec2(int(tile_size) - 1));
 			const ivec2 offs[4] = ivec2[4](ivec2(1, 0), ivec2(-1, 0), ivec2(0, 1), ivec2(0, -1));
 			for (int k = 0; k < 4; k++) {
-				ivec2 nlocal = clamp(local_px + offs[k], ivec2(0), ivec2(int(tile_size) - 1));
-				ivec2 npx = tile_origin + nlocal;
+				ivec2 npx = tile_origin + clamp(local_px + offs[k], ivec2(0), ivec2(int(tile_size) - 1));
 				vec4 nalb = texelFetch(albedo_atlas, npx, 0);
 				if (nalb.a > 0.0) {
-					px = npx;
-					alb = nalb;
+					float nd = texelFetch(depth_atlas, npx, 0).r;
+					rad_sum = texelFetch(radiance_atlas, npx, 0).rgb;
+					alb_sum = nalb.rgb;
+					nrm_sum = normalize(mat3(x, y, z) * (texelFetch(normal_atlas, npx, 0).xyz * 2.0 - 1.0));
+					d_err_sum = abs(nd - expected_depth);
+					w_sum = 1.0;
 					break;
 				}
 			}
 		}
-		if (alb.a <= 0.0) {
+		if (w_sum <= 1e-6) {
 			continue;
 		}
-		float card_depth = texelFetch(depth_atlas, px, 0).r;
-		float expected_depth = half_z + margin - dot(rel, z);
-		float depth_err = abs(card_depth - expected_depth);
-		vec3 card_n = normalize(mat3(x, y, z) * (texelFetch(normal_atlas, px, 0).xyz * 2.0 - 1.0));
+		float depth_err = d_err_sum / w_sum;
+		vec3 card_n = normalize(nrm_sum);
 		float n_facing = dot(card_n, -ray_dir);
 		// Score combines depth agreement and facing alignment.
 		float score = depth_err + max(0.0, 0.5 - n_facing) * max(half_z, 0.25) + max(0.0, 0.5 - facing) * 0.2;
 		if (score < best_score) {
 			best_score = score;
-			out_radiance = texelFetch(radiance_atlas, px, 0).rgb;
-			out_albedo = alb.rgb;
+			out_radiance = rad_sum / w_sum;
+			out_albedo = alb_sum / w_sum;
 			out_normal = card_n;
 			found = true;
 		}
@@ -387,42 +423,87 @@ bool lumen_sample_surface_cache_full(
 			continue;
 		}
 		vec2 tile_uv = clamp(ndc * 0.5 + 0.5, 0.0, 0.9999);
-		ivec2 local_px = clamp(ivec2(tile_uv * float(tile_size)), ivec2(0), ivec2(int(tile_size) - 1));
+		vec2 fcoord = tile_uv * float(tile_size) - 0.5;
+		ivec2 p0 = clamp(ivec2(floor(fcoord)), ivec2(0), ivec2(int(tile_size) - 1));
+		ivec2 p1 = min(p0 + ivec2(1), ivec2(int(tile_size) - 1));
+		vec2 f = clamp(fcoord - floor(fcoord), vec2(0.0), vec2(1.0));
 		int page = base_page + int(face);
 		ivec2 tile_origin = ivec2((page % int(columns)) * int(tile_size), (page / int(columns)) * int(tile_size));
-		ivec2 px = tile_origin + local_px;
+		float expected_depth = half_z + margin - dot(rel, z);
+		float depth_sigma = max(0.18, half_z * 0.18);
 
-		vec4 alb = texelFetch(albedo_atlas, px, 0);
-		if (alb.a <= 0.0) {
+		ivec2 taps[4] = ivec2[4](
+				tile_origin + ivec2(p0.x, p0.y),
+				tile_origin + ivec2(p1.x, p0.y),
+				tile_origin + ivec2(p0.x, p1.y),
+				tile_origin + ivec2(p1.x, p1.y));
+		float bw[4] = float[4](
+				(1.0 - f.x) * (1.0 - f.y),
+				f.x * (1.0 - f.y),
+				(1.0 - f.x) * f.y,
+				f.x * f.y);
+
+		vec3 rad_sum = vec3(0.0);
+		vec3 rds_sum = vec3(0.0);
+		vec3 alb_sum = vec3(0.0);
+		vec3 nrm_sum = vec3(0.0);
+		vec3 orm_sum = vec3(0.0);
+		vec3 em_sum = vec3(0.0);
+		float d_err_sum = 0.0;
+		float w_sum = 0.0;
+		for (int k = 0; k < 4; k++) {
+			vec4 tap_alb = texelFetch(albedo_atlas, taps[k], 0);
+			if (tap_alb.a <= 0.0) {
+				continue;
+			}
+			float tap_d = texelFetch(depth_atlas, taps[k], 0).r;
+			float tap_err = abs(tap_d - expected_depth);
+			float w = bw[k] * exp(-tap_err / depth_sigma) + 1e-4 * bw[k];
+			rad_sum += texelFetch(radiance_atlas, taps[k], 0).rgb * w;
+			rds_sum += texelFetch(radiosity_atlas, taps[k], 0).rgb * w;
+			alb_sum += tap_alb.rgb * w;
+			nrm_sum += normalize(mat3(x, y, z) * (texelFetch(normal_atlas, taps[k], 0).xyz * 2.0 - 1.0)) * w;
+			orm_sum += texelFetch(orm_atlas, taps[k], 0).rgb * w;
+			em_sum += texelFetch(emission_atlas, taps[k], 0).rgb * w;
+			d_err_sum += tap_err * w;
+			w_sum += w;
+		}
+
+		if (w_sum <= 1e-6) {
+			ivec2 local_px = clamp(ivec2(tile_uv * float(tile_size)), ivec2(0), ivec2(int(tile_size) - 1));
 			const ivec2 offs[4] = ivec2[4](ivec2(1, 0), ivec2(-1, 0), ivec2(0, 1), ivec2(0, -1));
 			for (int k = 0; k < 4; k++) {
-				ivec2 nlocal = clamp(local_px + offs[k], ivec2(0), ivec2(int(tile_size) - 1));
-				ivec2 npx = tile_origin + nlocal;
+				ivec2 npx = tile_origin + clamp(local_px + offs[k], ivec2(0), ivec2(int(tile_size) - 1));
 				vec4 nalb = texelFetch(albedo_atlas, npx, 0);
 				if (nalb.a > 0.0) {
-					px = npx;
-					alb = nalb;
+					float nd = texelFetch(depth_atlas, npx, 0).r;
+					rad_sum = texelFetch(radiance_atlas, npx, 0).rgb;
+					rds_sum = texelFetch(radiosity_atlas, npx, 0).rgb;
+					alb_sum = nalb.rgb;
+					nrm_sum = normalize(mat3(x, y, z) * (texelFetch(normal_atlas, npx, 0).xyz * 2.0 - 1.0));
+					orm_sum = texelFetch(orm_atlas, npx, 0).rgb;
+					em_sum = texelFetch(emission_atlas, npx, 0).rgb;
+					d_err_sum = abs(nd - expected_depth);
+					w_sum = 1.0;
 					break;
 				}
 			}
 		}
-		if (alb.a <= 0.0) {
+		if (w_sum <= 1e-6) {
 			continue;
 		}
-		float card_depth = texelFetch(depth_atlas, px, 0).r;
-		float expected_depth = half_z + margin - dot(rel, z);
-		float depth_err = abs(card_depth - expected_depth);
-		vec3 card_n = normalize(mat3(x, y, z) * (texelFetch(normal_atlas, px, 0).xyz * 2.0 - 1.0));
+		float depth_err = d_err_sum / w_sum;
+		vec3 card_n = normalize(nrm_sum);
 		float n_facing = dot(card_n, -ray_dir);
 		float score = depth_err + max(0.0, 0.5 - n_facing) * max(half_z, 0.25) + max(0.0, 0.5 - facing) * 0.2;
 		if (score < best_score) {
 			best_score = score;
-			out_radiance = texelFetch(radiance_atlas, px, 0).rgb;
-			out_radiosity = texelFetch(radiosity_atlas, px, 0).rgb;
-			out_albedo = alb.rgb;
+			out_radiance = rad_sum / w_sum;
+			out_radiosity = rds_sum / w_sum;
+			out_albedo = alb_sum / w_sum;
 			out_normal = card_n;
-			out_orm = texelFetch(orm_atlas, px, 0).rgb;
-			out_emission = texelFetch(emission_atlas, px, 0).rgb;
+			out_orm = orm_sum / w_sum;
+			out_emission = em_sum / w_sum;
 			found = true;
 		}
 	}
