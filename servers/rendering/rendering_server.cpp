@@ -3081,6 +3081,8 @@ void RenderingServer::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("environment_set_fog", "env", "enable", "light_color", "light_energy", "sun_scatter", "density", "height", "height_density", "aerial_perspective", "sky_affect", "fog_mode"), &RenderingServer::environment_set_fog, DEFVAL(RSE::ENV_FOG_MODE_EXPONENTIAL));
 	ClassDB::bind_method(D_METHOD("environment_set_fog_depth", "env", "curve", "begin", "end"), &RenderingServer::environment_set_fog_depth);
 	ClassDB::bind_method(D_METHOD("environment_set_sdfgi", "env", "enable", "cascades", "min_cell_size", "y_scale", "use_occlusion", "bounce_feedback", "read_sky", "energy", "normal_bias", "probe_bias"), &RenderingServer::environment_set_sdfgi);
+	ClassDB::bind_method(D_METHOD("environment_set_lumen_gi", "env", "enable", "tracing_mode", "quality", "gather_method", "energy", "sky_light", "short_range_ao", "screen_traces", "radiosity", "radiance_cache"), &RenderingServer::environment_set_lumen_gi);
+	ClassDB::bind_method(D_METHOD("environment_set_lumen_reflections", "env", "enable", "lighting_mode", "max_bounces", "refraction_max_bounces", "far_field", "heightfield"), &RenderingServer::environment_set_lumen_reflections);
 	ClassDB::bind_method(D_METHOD("environment_set_volumetric_fog", "env", "enable", "density", "albedo", "emission", "emission_energy", "anisotropy", "length", "detail_spread", "gi_inject", "temporal_reprojection", "temporal_reprojection_amount", "ambient_inject", "sky_affect"), &RenderingServer::environment_set_volumetric_fog);
 
 	ClassDB::bind_method(D_METHOD("environment_glow_set_use_bicubic_upscale", "enable"), &RenderingServer::environment_glow_set_use_bicubic_upscale);
@@ -3152,6 +3154,23 @@ void RenderingServer::_bind_methods() {
 	BIND_ENUM_CONSTANT(RSE::ENV_SDFGI_Y_SCALE_50_PERCENT);
 	BIND_ENUM_CONSTANT(RSE::ENV_SDFGI_Y_SCALE_75_PERCENT);
 	BIND_ENUM_CONSTANT(RSE::ENV_SDFGI_Y_SCALE_100_PERCENT);
+
+	BIND_ENUM_CONSTANT(RSE::ENV_LUMEN_TRACING_AUTO);
+	BIND_ENUM_CONSTANT(RSE::ENV_LUMEN_TRACING_HARDWARE);
+	BIND_ENUM_CONSTANT(RSE::ENV_LUMEN_TRACING_SOFTWARE);
+
+	BIND_ENUM_CONSTANT(RSE::ENV_LUMEN_LIGHTING_SURFACE_CACHE);
+	BIND_ENUM_CONSTANT(RSE::ENV_LUMEN_LIGHTING_HIT_LIGHTING_REFLECTIONS);
+	BIND_ENUM_CONSTANT(RSE::ENV_LUMEN_LIGHTING_HIT_LIGHTING_ALL);
+
+	BIND_ENUM_CONSTANT(RSE::ENV_LUMEN_QUALITY_LOW);
+	BIND_ENUM_CONSTANT(RSE::ENV_LUMEN_QUALITY_MEDIUM);
+	BIND_ENUM_CONSTANT(RSE::ENV_LUMEN_QUALITY_HIGH);
+	BIND_ENUM_CONSTANT(RSE::ENV_LUMEN_QUALITY_EPIC);
+
+	BIND_ENUM_CONSTANT(RSE::ENV_LUMEN_GATHER_SCREEN_PROBE);
+	BIND_ENUM_CONSTANT(RSE::ENV_LUMEN_GATHER_IRRADIANCE_FIELD);
+	BIND_ENUM_CONSTANT(RSE::ENV_LUMEN_GATHER_RESTIR);
 
 	BIND_ENUM_CONSTANT(RSE::ENV_SDFGI_RAY_COUNT_4);
 	BIND_ENUM_CONSTANT(RSE::ENV_SDFGI_RAY_COUNT_8);

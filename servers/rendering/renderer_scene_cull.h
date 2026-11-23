@@ -1375,6 +1375,26 @@ public:
 	PASS1(environment_set_sdfgi_frames_to_converge, RSE::EnvironmentSDFGIFramesToConverge)
 	PASS1(environment_set_sdfgi_frames_to_update_light, RSE::EnvironmentSDFGIFramesToUpdateLight)
 
+	// Lumen
+	PASS11(environment_set_lumen_gi, RID, bool, RSE::EnvironmentLumenTracingMode, RSE::EnvironmentLumenQuality, RSE::EnvironmentLumenFinalGatherMethod, float, bool, bool, bool, bool, bool)
+	PASS7(environment_set_lumen_reflections, RID, bool, RSE::EnvironmentLumenReflectionLightingMode, int, int, bool, bool)
+	PASS1RC(bool, environment_get_lumen_gi_enabled, RID)
+	PASS1RC(bool, environment_get_lumen_reflection_enabled, RID)
+	PASS1RC(RSE::EnvironmentLumenTracingMode, environment_get_lumen_tracing_mode, RID)
+	PASS1RC(RSE::EnvironmentLumenQuality, environment_get_lumen_quality, RID)
+	PASS1RC(RSE::EnvironmentLumenFinalGatherMethod, environment_get_lumen_final_gather_method, RID)
+	PASS1RC(float, environment_get_lumen_gi_energy, RID)
+	PASS1RC(bool, environment_get_lumen_sky_light_enabled, RID)
+	PASS1RC(bool, environment_get_lumen_short_range_ao_enabled, RID)
+	PASS1RC(bool, environment_get_lumen_screen_traces_enabled, RID)
+	PASS1RC(bool, environment_get_lumen_radiosity_enabled, RID)
+	PASS1RC(bool, environment_get_lumen_radiance_cache_enabled, RID)
+	PASS1RC(RSE::EnvironmentLumenReflectionLightingMode, environment_get_lumen_reflection_lighting_mode, RID)
+	PASS1RC(int, environment_get_lumen_reflection_max_bounces, RID)
+	PASS1RC(int, environment_get_lumen_refraction_max_bounces, RID)
+	PASS1RC(bool, environment_get_lumen_far_field_enabled, RID)
+	PASS1RC(bool, environment_get_lumen_heightfield_enabled, RID)
+
 	// Adjustment
 	PASS7(environment_set_adjustment, RID, bool, float, float, float, bool, RID)
 

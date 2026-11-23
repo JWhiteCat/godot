@@ -886,6 +886,9 @@ public:
 	FUNC1(environment_set_sdfgi_frames_to_converge, RSE::EnvironmentSDFGIFramesToConverge)
 	FUNC1(environment_set_sdfgi_frames_to_update_light, RSE::EnvironmentSDFGIFramesToUpdateLight)
 
+	FUNC11(environment_set_lumen_gi, RID, bool, RSE::EnvironmentLumenTracingMode, RSE::EnvironmentLumenQuality, RSE::EnvironmentLumenFinalGatherMethod, float, bool, bool, bool, bool, bool)
+	FUNC7(environment_set_lumen_reflections, RID, bool, RSE::EnvironmentLumenReflectionLightingMode, int, int, bool, bool)
+
 	FUNC3R(Ref<Image>, environment_bake_panorama, RID, bool, const Size2i &)
 
 	FUNC3(screen_space_roughness_limiter_set_active, bool, float, float)

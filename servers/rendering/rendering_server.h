@@ -684,6 +684,9 @@ public:
 
 	virtual void environment_set_sdfgi_frames_to_update_light(RSE::EnvironmentSDFGIFramesToUpdateLight p_update) = 0;
 
+	virtual void environment_set_lumen_gi(RID p_env, bool p_enable, RSE::EnvironmentLumenTracingMode p_tracing_mode, RSE::EnvironmentLumenQuality p_quality, RSE::EnvironmentLumenFinalGatherMethod p_gather_method, float p_energy, bool p_sky_light, bool p_short_range_ao, bool p_screen_traces, bool p_radiosity, bool p_radiance_cache) = 0;
+	virtual void environment_set_lumen_reflections(RID p_env, bool p_enable, RSE::EnvironmentLumenReflectionLightingMode p_lighting_mode, int p_max_bounces, int p_refraction_max_bounces, bool p_far_field, bool p_heightfield) = 0;
+
 	virtual void environment_set_fog(RID p_env, bool p_enable, const Color &p_light_color, float p_light_energy, float p_sun_scatter, float p_density, float p_height, float p_height_density, float p_aerial_perspective, float p_sky_affect, RSE::EnvironmentFogMode p_mode = RSE::EnvironmentFogMode::ENV_FOG_MODE_EXPONENTIAL) = 0;
 	virtual void environment_set_fog_depth(RID p_env, float p_curve, float p_begin, float p_end) = 0;
 
@@ -1145,6 +1148,10 @@ VARIANT_ENUM_CAST_EXT(RSE::EnvironmentSDFGIFramesToConverge, RenderingServer::En
 VARIANT_ENUM_CAST_EXT(RSE::EnvironmentSDFGIRayCount, RenderingServer::EnvironmentSDFGIRayCount);
 VARIANT_ENUM_CAST_EXT(RSE::EnvironmentSDFGIFramesToUpdateLight, RenderingServer::EnvironmentSDFGIFramesToUpdateLight);
 VARIANT_ENUM_CAST_EXT(RSE::EnvironmentSDFGIYScale, RenderingServer::EnvironmentSDFGIYScale);
+VARIANT_ENUM_CAST_EXT(RSE::EnvironmentLumenTracingMode, RenderingServer::EnvironmentLumenTracingMode);
+VARIANT_ENUM_CAST_EXT(RSE::EnvironmentLumenReflectionLightingMode, RenderingServer::EnvironmentLumenReflectionLightingMode);
+VARIANT_ENUM_CAST_EXT(RSE::EnvironmentLumenQuality, RenderingServer::EnvironmentLumenQuality);
+VARIANT_ENUM_CAST_EXT(RSE::EnvironmentLumenFinalGatherMethod, RenderingServer::EnvironmentLumenFinalGatherMethod);
 VARIANT_ENUM_CAST_EXT(RSE::SubSurfaceScatteringQuality, RenderingServer::SubSurfaceScatteringQuality);
 VARIANT_ENUM_CAST_EXT(RSE::DOFBlurQuality, RenderingServer::DOFBlurQuality);
 VARIANT_ENUM_CAST_EXT(RSE::DOFBokehShape, RenderingServer::DOFBokehShape);

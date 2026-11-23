@@ -54,13 +54,15 @@ public:
 
 	struct SurfaceCacheCandidate {
 		RID instance;
+		RID base;
 		RenderGeometryInstance *geometry = nullptr;
 		RID mesh_instance;
 		uint32_t material_revision = 0;
 	};
 
 	virtual bool surface_cache_enabled() const { return false; }
-	virtual void update_surface_cache(const Ref<RenderSceneBuffers> &p_buffers, const Vector<SurfaceCacheCandidate> &p_instances, const Vector3 &p_camera_position, const Vector<RID> &p_lights) {}
+	virtual bool environment_uses_lumen(RID p_env) const { return false; }
+	virtual void update_surface_cache(const Ref<RenderSceneBuffers> &p_buffers, const Vector<SurfaceCacheCandidate> &p_instances, const Vector3 &p_camera_position, const Vector<RID> &p_lights, RID p_environment = RID()) {}
 
 	virtual RenderGeometryInstance *geometry_instance_create(RID p_base) = 0;
 	virtual void geometry_instance_free(RenderGeometryInstance *p_geometry_instance) = 0;
@@ -262,6 +264,26 @@ public:
 	virtual void environment_set_sdfgi_ray_count(RSE::EnvironmentSDFGIRayCount p_ray_count) = 0;
 	virtual void environment_set_sdfgi_frames_to_converge(RSE::EnvironmentSDFGIFramesToConverge p_frames) = 0;
 	virtual void environment_set_sdfgi_frames_to_update_light(RSE::EnvironmentSDFGIFramesToUpdateLight p_update) = 0;
+
+	// Lumen
+	void environment_set_lumen_gi(RID p_env, bool p_enable, RSE::EnvironmentLumenTracingMode p_tracing_mode, RSE::EnvironmentLumenQuality p_quality, RSE::EnvironmentLumenFinalGatherMethod p_gather_method, float p_energy, bool p_sky_light, bool p_short_range_ao, bool p_screen_traces, bool p_radiosity, bool p_radiance_cache);
+	void environment_set_lumen_reflections(RID p_env, bool p_enable, RSE::EnvironmentLumenReflectionLightingMode p_lighting_mode, int p_max_bounces, int p_refraction_max_bounces, bool p_far_field, bool p_heightfield);
+	bool environment_get_lumen_gi_enabled(RID p_env) const;
+	bool environment_get_lumen_reflection_enabled(RID p_env) const;
+	RSE::EnvironmentLumenTracingMode environment_get_lumen_tracing_mode(RID p_env) const;
+	RSE::EnvironmentLumenQuality environment_get_lumen_quality(RID p_env) const;
+	RSE::EnvironmentLumenFinalGatherMethod environment_get_lumen_final_gather_method(RID p_env) const;
+	float environment_get_lumen_gi_energy(RID p_env) const;
+	bool environment_get_lumen_sky_light_enabled(RID p_env) const;
+	bool environment_get_lumen_short_range_ao_enabled(RID p_env) const;
+	bool environment_get_lumen_screen_traces_enabled(RID p_env) const;
+	bool environment_get_lumen_radiosity_enabled(RID p_env) const;
+	bool environment_get_lumen_radiance_cache_enabled(RID p_env) const;
+	RSE::EnvironmentLumenReflectionLightingMode environment_get_lumen_reflection_lighting_mode(RID p_env) const;
+	int environment_get_lumen_reflection_max_bounces(RID p_env) const;
+	int environment_get_lumen_refraction_max_bounces(RID p_env) const;
+	bool environment_get_lumen_far_field_enabled(RID p_env) const;
+	bool environment_get_lumen_heightfield_enabled(RID p_env) const;
 
 	// Adjustment
 	void environment_set_adjustment(RID p_env, bool p_enable, float p_brightness, float p_contrast, float p_saturation, bool p_use_1d_color_correction, RID p_color_correction);

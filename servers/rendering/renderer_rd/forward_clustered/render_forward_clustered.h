@@ -37,6 +37,7 @@
 #include "servers/rendering/renderer_rd/effects/motion_vectors_store.h"
 #include "servers/rendering/renderer_rd/effects/ss_effects.h"
 #include "servers/rendering/renderer_rd/effects/taa.h"
+#include "servers/rendering/renderer_rd/forward_clustered/lumen_gi.h"
 #include "servers/rendering/renderer_rd/forward_clustered/lumen_surface_cache.h"
 #include "servers/rendering/renderer_rd/forward_clustered/scene_shader_forward_clustered.h"
 #include "servers/rendering/renderer_rd/renderer_scene_render_rd.h"
@@ -59,9 +60,13 @@
 namespace RendererSceneRenderImplementation {
 
 class LumenCardLighting;
+class LumenSceneRT;
+class LumenGI;
 
 class RenderForwardClustered : public RendererSceneRenderRD {
 	friend SceneShaderForwardClustered;
+	friend class LumenSceneRT;
+	friend class LumenGI;
 
 	enum {
 		SCENE_UNIFORM_SET = 0,
@@ -90,6 +95,8 @@ class RenderForwardClustered : public RendererSceneRenderRD {
 
 	SceneShaderForwardClustered scene_shader;
 	LumenCardLighting *lumen_card_lighting = nullptr;
+	LumenSceneRT *lumen_scene_rt = nullptr;
+	LumenGI *lumen_gi = nullptr;
 
 public:
 	/* Framebuffer */
@@ -107,6 +114,7 @@ public:
 	public:
 		ClusterBuilderRD *cluster_builder = nullptr;
 		LumenSurfaceCache surface_cache;
+		LumenGIState lumen_gi_state;
 
 		struct SSEffectsData {
 			Projection ssil_last_frame_projections[RendererSceneRender::MAX_RENDER_VIEWS];
@@ -842,7 +850,8 @@ public:
 
 	virtual RenderGeometryInstance *geometry_instance_create(RID p_base) override;
 	virtual bool surface_cache_enabled() const override;
-	virtual void update_surface_cache(const Ref<RenderSceneBuffers> &p_buffers, const Vector<SurfaceCacheCandidate> &p_instances, const Vector3 &p_camera_position, const Vector<RID> &p_lights) override;
+	virtual bool environment_uses_lumen(RID p_env) const override;
+	virtual void update_surface_cache(const Ref<RenderSceneBuffers> &p_buffers, const Vector<SurfaceCacheCandidate> &p_instances, const Vector3 &p_camera_position, const Vector<RID> &p_lights, RID p_environment = RID()) override;
 	virtual void geometry_instance_free(RenderGeometryInstance *p_geometry_instance) override;
 
 	virtual uint32_t geometry_instance_get_pair_mask() override;

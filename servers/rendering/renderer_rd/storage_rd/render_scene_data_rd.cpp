@@ -201,6 +201,15 @@ void RenderSceneDataRD::update_ubo(RID p_uniform_buffer, RSE::ViewportDebugDraw 
 			ubo.flags |= SCENE_DATA_FLAGS_USE_REFLECTION_CUBEMAP;
 		}
 
+		if (p_opaque_render_buffers && render_scene_render->environment_uses_lumen(p_env)) {
+			if (render_scene_render->environment_get_lumen_gi_enabled(p_env)) {
+				ubo.flags &= ~(SCENE_DATA_FLAGS_USE_AMBIENT_LIGHT | SCENE_DATA_FLAGS_USE_AMBIENT_CUBEMAP);
+			}
+			if (render_scene_render->environment_get_lumen_reflection_enabled(p_env)) {
+				ubo.flags &= ~SCENE_DATA_FLAGS_USE_REFLECTION_CUBEMAP;
+			}
+		}
+
 		if ((ubo.flags & SCENE_DATA_FLAGS_USE_AMBIENT_CUBEMAP) || (ubo.flags & SCENE_DATA_FLAGS_USE_REFLECTION_CUBEMAP)) {
 			Basis sky_transform = render_scene_render->environment_get_sky_orientation(p_env);
 			sky_transform = sky_transform.inverse() * cam_transform.basis;

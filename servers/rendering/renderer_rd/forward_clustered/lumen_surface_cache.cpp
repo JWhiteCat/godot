@@ -29,6 +29,7 @@
 /**************************************************************************/
 
 #include "lumen_card_lighting.h"
+#include "lumen_scene_rt.h"
 #include "render_forward_clustered.h"
 
 #include "core/config/project_settings.h"
@@ -50,7 +51,18 @@ bool RenderForwardClustered::surface_cache_enabled() const {
 #endif
 }
 
-void RenderForwardClustered::update_surface_cache(const Ref<RenderSceneBuffers> &p_buffers, const Vector<SurfaceCacheCandidate> &p_instances, const Vector3 &p_camera_position, const Vector<RID> &p_lights) {
+bool RenderForwardClustered::environment_uses_lumen(RID p_env) const {
+#ifdef WINDOWS_ENABLED
+	if (p_env.is_null() || OS::get_singleton()->get_current_rendering_driver_name() != "vulkan") {
+		return false;
+	}
+	return is_environment(p_env) && (environment_get_lumen_gi_enabled(p_env) || environment_get_lumen_reflection_enabled(p_env));
+#else
+	return false;
+#endif
+}
+
+void RenderForwardClustered::update_surface_cache(const Ref<RenderSceneBuffers> &p_buffers, const Vector<SurfaceCacheCandidate> &p_instances, const Vector3 &p_camera_position, const Vector<RID> &p_lights, RID p_environment) {
 	Ref<RenderSceneBuffersRD> rb = p_buffers;
 	if (rb.is_null() || !rb->has_custom_data(RB_SCOPE_FORWARD_CLUSTERED)) {
 		return;
@@ -260,4 +272,13 @@ void RenderForwardClustered::update_surface_cache(const Ref<RenderSceneBuffers> 
 		lumen_card_lighting = memnew(LumenCardLighting);
 	}
 	lumen_card_lighting->update(rb, p_lights, is_using_physical_light_units(), metadata_dirty, cache.lighting_hash);
+
+	if (environment_uses_lumen(p_environment)) {
+		if (!lumen_scene_rt) {
+			lumen_scene_rt = memnew(LumenSceneRT);
+		}
+		const RSE::EnvironmentLumenTracingMode tracing_mode = environment_get_lumen_tracing_mode(p_environment);
+		const bool build_hw_as = (tracing_mode != RSE::ENV_LUMEN_TRACING_SOFTWARE);
+		lumen_scene_rt->update(p_instances, cache, p_lights, is_using_physical_light_units(), frame, build_hw_as);
+	}
 }

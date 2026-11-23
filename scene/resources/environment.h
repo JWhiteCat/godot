@@ -76,6 +76,31 @@ public:
 		SDFGI_Y_SCALE_100_PERCENT,
 	};
 
+	enum LumenTracingMode {
+		LUMEN_TRACING_AUTO,
+		LUMEN_TRACING_HARDWARE,
+		LUMEN_TRACING_SOFTWARE,
+	};
+
+	enum LumenReflectionLightingMode {
+		LUMEN_LIGHTING_SURFACE_CACHE,
+		LUMEN_LIGHTING_HIT_LIGHTING_REFLECTIONS,
+		LUMEN_LIGHTING_HIT_LIGHTING_ALL,
+	};
+
+	enum LumenQuality {
+		LUMEN_QUALITY_LOW,
+		LUMEN_QUALITY_MEDIUM,
+		LUMEN_QUALITY_HIGH,
+		LUMEN_QUALITY_EPIC,
+	};
+
+	enum LumenFinalGatherMethod {
+		LUMEN_GATHER_SCREEN_PROBE,
+		LUMEN_GATHER_IRRADIANCE_FIELD,
+		LUMEN_GATHER_RESTIR,
+	};
+
 	enum FogMode {
 		FOG_MODE_EXPONENTIAL,
 		FOG_MODE_DEPTH,
@@ -161,6 +186,25 @@ private:
 	float sdfgi_normal_bias = 1.1;
 	float sdfgi_probe_bias = 1.1;
 	void _update_sdfgi();
+
+	// Lumen
+	bool lumen_gi_enabled = false;
+	bool lumen_reflection_enabled = false;
+	LumenTracingMode lumen_tracing_mode = LUMEN_TRACING_AUTO;
+	LumenQuality lumen_quality = LUMEN_QUALITY_HIGH;
+	LumenFinalGatherMethod lumen_final_gather_method = LUMEN_GATHER_SCREEN_PROBE;
+	float lumen_gi_energy = 1.0f;
+	bool lumen_sky_light_enabled = true;
+	bool lumen_short_range_ao_enabled = true;
+	bool lumen_screen_traces_enabled = true;
+	bool lumen_radiosity_enabled = true;
+	bool lumen_radiance_cache_enabled = true;
+	LumenReflectionLightingMode lumen_reflection_lighting_mode = LUMEN_LIGHTING_SURFACE_CACHE;
+	int lumen_reflection_max_bounces = 1;
+	int lumen_refraction_max_bounces = 1;
+	bool lumen_far_field_enabled = true;
+	bool lumen_heightfield_enabled = true;
+	void _update_lumen();
 
 	// Glow
 	bool glow_enabled = false;
@@ -349,6 +393,40 @@ public:
 	void set_sdfgi_probe_bias(float p_bias);
 	float get_sdfgi_probe_bias() const;
 
+	// Lumen
+	void set_lumen_gi_enabled(bool p_enabled);
+	bool is_lumen_gi_enabled() const;
+	void set_lumen_reflection_enabled(bool p_enabled);
+	bool is_lumen_reflection_enabled() const;
+	void set_lumen_tracing_mode(LumenTracingMode p_mode);
+	LumenTracingMode get_lumen_tracing_mode() const;
+	void set_lumen_quality(LumenQuality p_quality);
+	LumenQuality get_lumen_quality() const;
+	void set_lumen_final_gather_method(LumenFinalGatherMethod p_method);
+	LumenFinalGatherMethod get_lumen_final_gather_method() const;
+	void set_lumen_gi_energy(float p_energy);
+	float get_lumen_gi_energy() const;
+	void set_lumen_sky_light_enabled(bool p_enabled);
+	bool is_lumen_sky_light_enabled() const;
+	void set_lumen_short_range_ao_enabled(bool p_enabled);
+	bool is_lumen_short_range_ao_enabled() const;
+	void set_lumen_screen_traces_enabled(bool p_enabled);
+	bool is_lumen_screen_traces_enabled() const;
+	void set_lumen_radiosity_enabled(bool p_enabled);
+	bool is_lumen_radiosity_enabled() const;
+	void set_lumen_radiance_cache_enabled(bool p_enabled);
+	bool is_lumen_radiance_cache_enabled() const;
+	void set_lumen_reflection_lighting_mode(LumenReflectionLightingMode p_mode);
+	LumenReflectionLightingMode get_lumen_reflection_lighting_mode() const;
+	void set_lumen_reflection_max_bounces(int p_bounces);
+	int get_lumen_reflection_max_bounces() const;
+	void set_lumen_refraction_max_bounces(int p_bounces);
+	int get_lumen_refraction_max_bounces() const;
+	void set_lumen_far_field_enabled(bool p_enabled);
+	bool is_lumen_far_field_enabled() const;
+	void set_lumen_heightfield_enabled(bool p_enabled);
+	bool is_lumen_heightfield_enabled() const;
+
 	// Glow
 	void set_glow_enabled(bool p_enabled);
 	bool is_glow_enabled() const;
@@ -458,5 +536,9 @@ VARIANT_ENUM_CAST(Environment::AmbientSource)
 VARIANT_ENUM_CAST(Environment::ReflectionSource)
 VARIANT_ENUM_CAST(Environment::ToneMapper)
 VARIANT_ENUM_CAST(Environment::SDFGIYScale)
+VARIANT_ENUM_CAST(Environment::LumenTracingMode)
+VARIANT_ENUM_CAST(Environment::LumenReflectionLightingMode)
+VARIANT_ENUM_CAST(Environment::LumenQuality)
+VARIANT_ENUM_CAST(Environment::LumenFinalGatherMethod)
 VARIANT_ENUM_CAST(Environment::GlowBlendMode)
 VARIANT_ENUM_CAST(Environment::FogMode)

@@ -313,6 +313,26 @@ public:
 	virtual void environment_set_sdfgi_frames_to_converge(RSE::EnvironmentSDFGIFramesToConverge p_frames) = 0;
 	virtual void environment_set_sdfgi_frames_to_update_light(RSE::EnvironmentSDFGIFramesToUpdateLight p_update) = 0;
 
+	// Lumen
+	virtual void environment_set_lumen_gi(RID p_env, bool p_enable, RSE::EnvironmentLumenTracingMode p_tracing_mode, RSE::EnvironmentLumenQuality p_quality, RSE::EnvironmentLumenFinalGatherMethod p_gather_method, float p_energy, bool p_sky_light, bool p_short_range_ao, bool p_screen_traces, bool p_radiosity, bool p_radiance_cache) = 0;
+	virtual void environment_set_lumen_reflections(RID p_env, bool p_enable, RSE::EnvironmentLumenReflectionLightingMode p_lighting_mode, int p_max_bounces, int p_refraction_max_bounces, bool p_far_field, bool p_heightfield) = 0;
+	virtual bool environment_get_lumen_gi_enabled(RID p_env) const = 0;
+	virtual bool environment_get_lumen_reflection_enabled(RID p_env) const = 0;
+	virtual RSE::EnvironmentLumenTracingMode environment_get_lumen_tracing_mode(RID p_env) const = 0;
+	virtual RSE::EnvironmentLumenQuality environment_get_lumen_quality(RID p_env) const = 0;
+	virtual RSE::EnvironmentLumenFinalGatherMethod environment_get_lumen_final_gather_method(RID p_env) const = 0;
+	virtual float environment_get_lumen_gi_energy(RID p_env) const = 0;
+	virtual bool environment_get_lumen_sky_light_enabled(RID p_env) const = 0;
+	virtual bool environment_get_lumen_short_range_ao_enabled(RID p_env) const = 0;
+	virtual bool environment_get_lumen_screen_traces_enabled(RID p_env) const = 0;
+	virtual bool environment_get_lumen_radiosity_enabled(RID p_env) const = 0;
+	virtual bool environment_get_lumen_radiance_cache_enabled(RID p_env) const = 0;
+	virtual RSE::EnvironmentLumenReflectionLightingMode environment_get_lumen_reflection_lighting_mode(RID p_env) const = 0;
+	virtual int environment_get_lumen_reflection_max_bounces(RID p_env) const = 0;
+	virtual int environment_get_lumen_refraction_max_bounces(RID p_env) const = 0;
+	virtual bool environment_get_lumen_far_field_enabled(RID p_env) const = 0;
+	virtual bool environment_get_lumen_heightfield_enabled(RID p_env) const = 0;
+
 	virtual void environment_set_adjustment(RID p_env, bool p_enable, float p_brightness, float p_contrast, float p_saturation, bool p_use_1d_color_correction, RID p_color_correction) = 0;
 
 	virtual bool environment_get_adjustments_enabled(RID p_env) const = 0;

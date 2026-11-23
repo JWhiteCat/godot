@@ -603,6 +603,175 @@ void Environment::_update_sdfgi() {
 			sdfgi_probe_bias);
 }
 
+// Lumen
+
+void Environment::set_lumen_gi_enabled(bool p_enabled) {
+	lumen_gi_enabled = p_enabled;
+	_update_lumen();
+}
+
+bool Environment::is_lumen_gi_enabled() const {
+	return lumen_gi_enabled;
+}
+
+void Environment::set_lumen_reflection_enabled(bool p_enabled) {
+	lumen_reflection_enabled = p_enabled;
+	_update_lumen();
+}
+
+bool Environment::is_lumen_reflection_enabled() const {
+	return lumen_reflection_enabled;
+}
+
+void Environment::set_lumen_tracing_mode(LumenTracingMode p_mode) {
+	lumen_tracing_mode = p_mode;
+	_update_lumen();
+}
+
+Environment::LumenTracingMode Environment::get_lumen_tracing_mode() const {
+	return lumen_tracing_mode;
+}
+
+void Environment::set_lumen_quality(LumenQuality p_quality) {
+	lumen_quality = p_quality;
+	_update_lumen();
+}
+
+Environment::LumenQuality Environment::get_lumen_quality() const {
+	return lumen_quality;
+}
+
+void Environment::set_lumen_final_gather_method(LumenFinalGatherMethod p_method) {
+	lumen_final_gather_method = p_method;
+	_update_lumen();
+}
+
+Environment::LumenFinalGatherMethod Environment::get_lumen_final_gather_method() const {
+	return lumen_final_gather_method;
+}
+
+void Environment::set_lumen_gi_energy(float p_energy) {
+	lumen_gi_energy = p_energy;
+	_update_lumen();
+}
+
+float Environment::get_lumen_gi_energy() const {
+	return lumen_gi_energy;
+}
+
+void Environment::set_lumen_sky_light_enabled(bool p_enabled) {
+	lumen_sky_light_enabled = p_enabled;
+	_update_lumen();
+}
+
+bool Environment::is_lumen_sky_light_enabled() const {
+	return lumen_sky_light_enabled;
+}
+
+void Environment::set_lumen_short_range_ao_enabled(bool p_enabled) {
+	lumen_short_range_ao_enabled = p_enabled;
+	_update_lumen();
+}
+
+bool Environment::is_lumen_short_range_ao_enabled() const {
+	return lumen_short_range_ao_enabled;
+}
+
+void Environment::set_lumen_screen_traces_enabled(bool p_enabled) {
+	lumen_screen_traces_enabled = p_enabled;
+	_update_lumen();
+}
+
+bool Environment::is_lumen_screen_traces_enabled() const {
+	return lumen_screen_traces_enabled;
+}
+
+void Environment::set_lumen_radiosity_enabled(bool p_enabled) {
+	lumen_radiosity_enabled = p_enabled;
+	_update_lumen();
+}
+
+bool Environment::is_lumen_radiosity_enabled() const {
+	return lumen_radiosity_enabled;
+}
+
+void Environment::set_lumen_radiance_cache_enabled(bool p_enabled) {
+	lumen_radiance_cache_enabled = p_enabled;
+	_update_lumen();
+}
+
+bool Environment::is_lumen_radiance_cache_enabled() const {
+	return lumen_radiance_cache_enabled;
+}
+
+void Environment::set_lumen_reflection_lighting_mode(LumenReflectionLightingMode p_mode) {
+	lumen_reflection_lighting_mode = p_mode;
+	_update_lumen();
+}
+
+Environment::LumenReflectionLightingMode Environment::get_lumen_reflection_lighting_mode() const {
+	return lumen_reflection_lighting_mode;
+}
+
+void Environment::set_lumen_reflection_max_bounces(int p_bounces) {
+	lumen_reflection_max_bounces = CLAMP(p_bounces, 1, 8);
+	_update_lumen();
+}
+
+int Environment::get_lumen_reflection_max_bounces() const {
+	return lumen_reflection_max_bounces;
+}
+
+void Environment::set_lumen_refraction_max_bounces(int p_bounces) {
+	lumen_refraction_max_bounces = CLAMP(p_bounces, 0, 8);
+	_update_lumen();
+}
+
+int Environment::get_lumen_refraction_max_bounces() const {
+	return lumen_refraction_max_bounces;
+}
+
+void Environment::set_lumen_far_field_enabled(bool p_enabled) {
+	lumen_far_field_enabled = p_enabled;
+	_update_lumen();
+}
+
+bool Environment::is_lumen_far_field_enabled() const {
+	return lumen_far_field_enabled;
+}
+
+void Environment::set_lumen_heightfield_enabled(bool p_enabled) {
+	lumen_heightfield_enabled = p_enabled;
+	_update_lumen();
+}
+
+bool Environment::is_lumen_heightfield_enabled() const {
+	return lumen_heightfield_enabled;
+}
+
+void Environment::_update_lumen() {
+	RS::get_singleton()->environment_set_lumen_gi(
+			environment,
+			lumen_gi_enabled,
+			RSE::EnvironmentLumenTracingMode(lumen_tracing_mode),
+			RSE::EnvironmentLumenQuality(lumen_quality),
+			RSE::EnvironmentLumenFinalGatherMethod(lumen_final_gather_method),
+			lumen_gi_energy,
+			lumen_sky_light_enabled,
+			lumen_short_range_ao_enabled,
+			lumen_screen_traces_enabled,
+			lumen_radiosity_enabled,
+			lumen_radiance_cache_enabled);
+	RS::get_singleton()->environment_set_lumen_reflections(
+			environment,
+			lumen_reflection_enabled,
+			RSE::EnvironmentLumenReflectionLightingMode(lumen_reflection_lighting_mode),
+			lumen_reflection_max_bounces,
+			lumen_refraction_max_bounces,
+			lumen_far_field_enabled,
+			lumen_heightfield_enabled);
+}
+
 // Glow
 
 void Environment::set_glow_enabled(bool p_enabled) {
@@ -1430,6 +1599,59 @@ void Environment::_bind_methods() {
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "sdfgi_normal_bias"), "set_sdfgi_normal_bias", "get_sdfgi_normal_bias");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "sdfgi_probe_bias"), "set_sdfgi_probe_bias", "get_sdfgi_probe_bias");
 
+	// Lumen
+
+	ClassDB::bind_method(D_METHOD("set_lumen_gi_enabled", "enabled"), &Environment::set_lumen_gi_enabled);
+	ClassDB::bind_method(D_METHOD("is_lumen_gi_enabled"), &Environment::is_lumen_gi_enabled);
+	ClassDB::bind_method(D_METHOD("set_lumen_reflection_enabled", "enabled"), &Environment::set_lumen_reflection_enabled);
+	ClassDB::bind_method(D_METHOD("is_lumen_reflection_enabled"), &Environment::is_lumen_reflection_enabled);
+	ClassDB::bind_method(D_METHOD("set_lumen_tracing_mode", "mode"), &Environment::set_lumen_tracing_mode);
+	ClassDB::bind_method(D_METHOD("get_lumen_tracing_mode"), &Environment::get_lumen_tracing_mode);
+	ClassDB::bind_method(D_METHOD("set_lumen_quality", "quality"), &Environment::set_lumen_quality);
+	ClassDB::bind_method(D_METHOD("get_lumen_quality"), &Environment::get_lumen_quality);
+	ClassDB::bind_method(D_METHOD("set_lumen_final_gather_method", "method"), &Environment::set_lumen_final_gather_method);
+	ClassDB::bind_method(D_METHOD("get_lumen_final_gather_method"), &Environment::get_lumen_final_gather_method);
+	ClassDB::bind_method(D_METHOD("set_lumen_gi_energy", "energy"), &Environment::set_lumen_gi_energy);
+	ClassDB::bind_method(D_METHOD("get_lumen_gi_energy"), &Environment::get_lumen_gi_energy);
+	ClassDB::bind_method(D_METHOD("set_lumen_sky_light_enabled", "enabled"), &Environment::set_lumen_sky_light_enabled);
+	ClassDB::bind_method(D_METHOD("is_lumen_sky_light_enabled"), &Environment::is_lumen_sky_light_enabled);
+	ClassDB::bind_method(D_METHOD("set_lumen_short_range_ao_enabled", "enabled"), &Environment::set_lumen_short_range_ao_enabled);
+	ClassDB::bind_method(D_METHOD("is_lumen_short_range_ao_enabled"), &Environment::is_lumen_short_range_ao_enabled);
+	ClassDB::bind_method(D_METHOD("set_lumen_screen_traces_enabled", "enabled"), &Environment::set_lumen_screen_traces_enabled);
+	ClassDB::bind_method(D_METHOD("is_lumen_screen_traces_enabled"), &Environment::is_lumen_screen_traces_enabled);
+	ClassDB::bind_method(D_METHOD("set_lumen_radiosity_enabled", "enabled"), &Environment::set_lumen_radiosity_enabled);
+	ClassDB::bind_method(D_METHOD("is_lumen_radiosity_enabled"), &Environment::is_lumen_radiosity_enabled);
+	ClassDB::bind_method(D_METHOD("set_lumen_radiance_cache_enabled", "enabled"), &Environment::set_lumen_radiance_cache_enabled);
+	ClassDB::bind_method(D_METHOD("is_lumen_radiance_cache_enabled"), &Environment::is_lumen_radiance_cache_enabled);
+	ClassDB::bind_method(D_METHOD("set_lumen_reflection_lighting_mode", "mode"), &Environment::set_lumen_reflection_lighting_mode);
+	ClassDB::bind_method(D_METHOD("get_lumen_reflection_lighting_mode"), &Environment::get_lumen_reflection_lighting_mode);
+	ClassDB::bind_method(D_METHOD("set_lumen_reflection_max_bounces", "bounces"), &Environment::set_lumen_reflection_max_bounces);
+	ClassDB::bind_method(D_METHOD("get_lumen_reflection_max_bounces"), &Environment::get_lumen_reflection_max_bounces);
+	ClassDB::bind_method(D_METHOD("set_lumen_refraction_max_bounces", "bounces"), &Environment::set_lumen_refraction_max_bounces);
+	ClassDB::bind_method(D_METHOD("get_lumen_refraction_max_bounces"), &Environment::get_lumen_refraction_max_bounces);
+	ClassDB::bind_method(D_METHOD("set_lumen_far_field_enabled", "enabled"), &Environment::set_lumen_far_field_enabled);
+	ClassDB::bind_method(D_METHOD("is_lumen_far_field_enabled"), &Environment::is_lumen_far_field_enabled);
+	ClassDB::bind_method(D_METHOD("set_lumen_heightfield_enabled", "enabled"), &Environment::set_lumen_heightfield_enabled);
+	ClassDB::bind_method(D_METHOD("is_lumen_heightfield_enabled"), &Environment::is_lumen_heightfield_enabled);
+
+	ADD_GROUP("Lumen", "lumen_");
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "lumen_gi_enabled"), "set_lumen_gi_enabled", "is_lumen_gi_enabled");
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "lumen_reflection_enabled"), "set_lumen_reflection_enabled", "is_lumen_reflection_enabled");
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "lumen_tracing_mode", PROPERTY_HINT_ENUM, "Auto,Hardware,Software"), "set_lumen_tracing_mode", "get_lumen_tracing_mode");
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "lumen_quality", PROPERTY_HINT_ENUM, "Low,Medium,High,Epic"), "set_lumen_quality", "get_lumen_quality");
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "lumen_final_gather_method", PROPERTY_HINT_ENUM, "Screen Probe,Irradiance Field,ReSTIR"), "set_lumen_final_gather_method", "get_lumen_final_gather_method");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "lumen_gi_energy", PROPERTY_HINT_RANGE, "0,16,0.01,or_greater"), "set_lumen_gi_energy", "get_lumen_gi_energy");
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "lumen_sky_light_enabled"), "set_lumen_sky_light_enabled", "is_lumen_sky_light_enabled");
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "lumen_short_range_ao_enabled"), "set_lumen_short_range_ao_enabled", "is_lumen_short_range_ao_enabled");
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "lumen_screen_traces_enabled"), "set_lumen_screen_traces_enabled", "is_lumen_screen_traces_enabled");
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "lumen_radiosity_enabled"), "set_lumen_radiosity_enabled", "is_lumen_radiosity_enabled");
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "lumen_radiance_cache_enabled"), "set_lumen_radiance_cache_enabled", "is_lumen_radiance_cache_enabled");
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "lumen_reflection_lighting_mode", PROPERTY_HINT_ENUM, "Surface Cache,Hit Lighting Reflections,Hit Lighting All"), "set_lumen_reflection_lighting_mode", "get_lumen_reflection_lighting_mode");
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "lumen_reflection_max_bounces", PROPERTY_HINT_RANGE, "1,8,1"), "set_lumen_reflection_max_bounces", "get_lumen_reflection_max_bounces");
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "lumen_refraction_max_bounces", PROPERTY_HINT_RANGE, "0,8,1"), "set_lumen_refraction_max_bounces", "get_lumen_refraction_max_bounces");
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "lumen_far_field_enabled"), "set_lumen_far_field_enabled", "is_lumen_far_field_enabled");
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "lumen_heightfield_enabled"), "set_lumen_heightfield_enabled", "is_lumen_heightfield_enabled");
+
 	// Glow
 
 	ClassDB::bind_method(D_METHOD("set_glow_enabled", "enabled"), &Environment::set_glow_enabled);
@@ -1632,6 +1854,23 @@ void Environment::_bind_methods() {
 	BIND_ENUM_CONSTANT(SDFGI_Y_SCALE_50_PERCENT);
 	BIND_ENUM_CONSTANT(SDFGI_Y_SCALE_75_PERCENT);
 	BIND_ENUM_CONSTANT(SDFGI_Y_SCALE_100_PERCENT);
+
+	BIND_ENUM_CONSTANT(LUMEN_TRACING_AUTO);
+	BIND_ENUM_CONSTANT(LUMEN_TRACING_HARDWARE);
+	BIND_ENUM_CONSTANT(LUMEN_TRACING_SOFTWARE);
+
+	BIND_ENUM_CONSTANT(LUMEN_LIGHTING_SURFACE_CACHE);
+	BIND_ENUM_CONSTANT(LUMEN_LIGHTING_HIT_LIGHTING_REFLECTIONS);
+	BIND_ENUM_CONSTANT(LUMEN_LIGHTING_HIT_LIGHTING_ALL);
+
+	BIND_ENUM_CONSTANT(LUMEN_QUALITY_LOW);
+	BIND_ENUM_CONSTANT(LUMEN_QUALITY_MEDIUM);
+	BIND_ENUM_CONSTANT(LUMEN_QUALITY_HIGH);
+	BIND_ENUM_CONSTANT(LUMEN_QUALITY_EPIC);
+
+	BIND_ENUM_CONSTANT(LUMEN_GATHER_SCREEN_PROBE);
+	BIND_ENUM_CONSTANT(LUMEN_GATHER_IRRADIANCE_FIELD);
+	BIND_ENUM_CONSTANT(LUMEN_GATHER_RESTIR);
 }
 
 Environment::Environment() {
@@ -1654,6 +1893,7 @@ Environment::Environment() {
 	_update_ssao();
 	_update_ssil();
 	_update_sdfgi();
+	_update_lumen();
 	_update_glow();
 	_update_fog();
 	_update_adjustment();

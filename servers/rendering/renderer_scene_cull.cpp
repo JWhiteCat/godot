@@ -2932,7 +2932,7 @@ void RendererSceneCull::_scene_cull(CullData &cull_data, InstanceCullResult &cul
 			if (cull_data.collect_surface_cache && LAYER_CHECK && VIS_CHECK) {
 				const uint32_t type = idata.flags & InstanceData::FLAG_BASE_TYPE_MASK;
 				if (type == RSE::INSTANCE_MESH && !(idata.flags & InstanceData::FLAG_CAST_SHADOWS_ONLY)) {
-					cull_result.surface_cache_instances.push_back({ idata.instance->self, idata.instance_geometry, idata.instance->mesh_instance, idata.instance->material_revision });
+					cull_result.surface_cache_instances.push_back({ idata.instance->self, idata.instance->base, idata.instance_geometry, idata.instance->mesh_instance, idata.instance->material_revision });
 				} else if (type == RSE::INSTANCE_LIGHT) {
 					cull_result.surface_cache_lights.push_back(RID::from_uint64(idata.instance_data_rid));
 				}
@@ -3425,7 +3425,7 @@ void RendererSceneCull::_render_scene(const RendererSceneRender::CameraData *p_c
 
 	scene_cull_result.clear();
 
-	const bool collect_surface_cache = p_reflection_probe.is_null() && p_viewport.is_valid() && scene_render->surface_cache_enabled();
+	const bool collect_surface_cache = p_reflection_probe.is_null() && p_viewport.is_valid() && (scene_render->surface_cache_enabled() || scene_render->environment_uses_lumen(p_environment));
 	{
 		uint64_t cull_from = 0;
 		uint64_t cull_to = scenario->instance_data.size();
@@ -3717,7 +3717,7 @@ void RendererSceneCull::_render_scene(const RendererSceneRender::CameraData *p_c
 	if (collect_surface_cache) {
 		RENDER_TIMESTAMP("Update Surface Cards");
 		scene_cull_result.surface_cache_lights.append_array(directional_lights);
-		scene_render->update_surface_cache(p_render_buffers, scene_cull_result.surface_cache_instances, camera_position, scene_cull_result.surface_cache_lights);
+		scene_render->update_surface_cache(p_render_buffers, scene_cull_result.surface_cache_instances, camera_position, scene_cull_result.surface_cache_lights, p_environment);
 	}
 	RENDER_TIMESTAMP("Render 3D Scene");
 	scene_render->render_scene(p_render_buffers, p_camera_data, prev_camera_data, scene_cull_result.geometry_instances, scene_cull_result.light_instances, scene_cull_result.reflections, scene_cull_result.voxel_gi_instances, scene_cull_result.decals, scene_cull_result.lightmaps, scene_cull_result.fog_volumes, p_environment, camera_attributes, p_compositor, p_shadow_atlas, occluders_tex, p_reflection_probe.is_valid() ? RID() : scenario->reflection_atlas, p_reflection_probe, p_reflection_probe_pass, p_screen_mesh_lod_threshold, render_shadow_data, max_shadows_used, render_sdfgi_data, cull.sdfgi.region_count, p_window_output_max_value, &sdfgi_update_data, r_render_info);

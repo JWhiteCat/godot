@@ -174,6 +174,7 @@ private:
 		HashSet<Mesh *> shadow_owners;
 
 		String path;
+		uint64_t geometry_version = 1;
 
 		Dependency dependency;
 	};
@@ -471,6 +472,22 @@ public:
 		Mesh::Surface *s = reinterpret_cast<Mesh::Surface *>(p_surface);
 		return s->format;
 	}
+
+	struct MeshRTSurfaceInfo {
+		RID vertex_buffer;
+		RID index_buffer;
+		uint32_t vertex_count = 0;
+		uint32_t index_count = 0;
+		uint32_t vertex_stride = 0;
+		uint64_t format = 0;
+		AABB aabb;
+		bool compressed = false;
+		bool is_index_16 = false;
+		bool is_dynamic = false;
+		uint64_t last_change = 0;
+	};
+
+	bool mesh_get_rt_surfaces(RID p_mesh, RID p_mesh_instance, LocalVector<MeshRTSurfaceInfo> &r_surfaces, uint64_t &r_version) const;
 
 	_FORCE_INLINE_ Vector4 mesh_surface_get_uv_scale(void *p_surface) {
 		Mesh::Surface *s = reinterpret_cast<Mesh::Surface *>(p_surface);

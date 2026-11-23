@@ -894,6 +894,130 @@ RSE::EnvironmentSDFGIYScale RendererEnvironmentStorage::environment_get_sdfgi_y_
 	return env->sdfgi_y_scale;
 }
 
+// Lumen
+
+void RendererEnvironmentStorage::environment_set_lumen_gi(RID p_env, bool p_enable, RSE::EnvironmentLumenTracingMode p_tracing_mode, RSE::EnvironmentLumenQuality p_quality, RSE::EnvironmentLumenFinalGatherMethod p_gather_method, float p_energy, bool p_sky_light, bool p_short_range_ao, bool p_screen_traces, bool p_radiosity, bool p_radiance_cache) {
+	Environment *env = environment_owner.get_or_null(p_env);
+	ERR_FAIL_NULL(env);
+	env->lumen_gi_enabled = p_enable;
+	env->lumen_tracing_mode = p_tracing_mode;
+	env->lumen_quality = p_quality;
+	env->lumen_final_gather_method = p_gather_method;
+	env->lumen_gi_energy = p_energy;
+	env->lumen_sky_light_enabled = p_sky_light;
+	env->lumen_short_range_ao_enabled = p_short_range_ao;
+	env->lumen_screen_traces_enabled = p_screen_traces;
+	env->lumen_radiosity_enabled = p_radiosity;
+	env->lumen_radiance_cache_enabled = p_radiance_cache;
+}
+
+void RendererEnvironmentStorage::environment_set_lumen_reflections(RID p_env, bool p_enable, RSE::EnvironmentLumenReflectionLightingMode p_lighting_mode, int p_max_bounces, int p_refraction_max_bounces, bool p_far_field, bool p_heightfield) {
+	Environment *env = environment_owner.get_or_null(p_env);
+	ERR_FAIL_NULL(env);
+	env->lumen_reflection_enabled = p_enable;
+	env->lumen_reflection_lighting_mode = p_lighting_mode;
+	env->lumen_reflection_max_bounces = CLAMP(p_max_bounces, 1, 8);
+	env->lumen_refraction_max_bounces = CLAMP(p_refraction_max_bounces, 0, 8);
+	env->lumen_far_field_enabled = p_far_field;
+	env->lumen_heightfield_enabled = p_heightfield;
+}
+
+bool RendererEnvironmentStorage::environment_get_lumen_gi_enabled(RID p_env) const {
+	Environment *env = environment_owner.get_or_null(p_env);
+	ERR_FAIL_NULL_V(env, false);
+	return env->lumen_gi_enabled;
+}
+
+bool RendererEnvironmentStorage::environment_get_lumen_reflection_enabled(RID p_env) const {
+	Environment *env = environment_owner.get_or_null(p_env);
+	ERR_FAIL_NULL_V(env, false);
+	return env->lumen_reflection_enabled;
+}
+
+RSE::EnvironmentLumenTracingMode RendererEnvironmentStorage::environment_get_lumen_tracing_mode(RID p_env) const {
+	Environment *env = environment_owner.get_or_null(p_env);
+	ERR_FAIL_NULL_V(env, RSE::ENV_LUMEN_TRACING_AUTO);
+	return env->lumen_tracing_mode;
+}
+
+RSE::EnvironmentLumenQuality RendererEnvironmentStorage::environment_get_lumen_quality(RID p_env) const {
+	Environment *env = environment_owner.get_or_null(p_env);
+	ERR_FAIL_NULL_V(env, RSE::ENV_LUMEN_QUALITY_HIGH);
+	return env->lumen_quality;
+}
+
+RSE::EnvironmentLumenFinalGatherMethod RendererEnvironmentStorage::environment_get_lumen_final_gather_method(RID p_env) const {
+	Environment *env = environment_owner.get_or_null(p_env);
+	ERR_FAIL_NULL_V(env, RSE::ENV_LUMEN_GATHER_SCREEN_PROBE);
+	return env->lumen_final_gather_method;
+}
+
+float RendererEnvironmentStorage::environment_get_lumen_gi_energy(RID p_env) const {
+	Environment *env = environment_owner.get_or_null(p_env);
+	ERR_FAIL_NULL_V(env, 1.0f);
+	return env->lumen_gi_energy;
+}
+
+bool RendererEnvironmentStorage::environment_get_lumen_sky_light_enabled(RID p_env) const {
+	Environment *env = environment_owner.get_or_null(p_env);
+	ERR_FAIL_NULL_V(env, true);
+	return env->lumen_sky_light_enabled;
+}
+
+bool RendererEnvironmentStorage::environment_get_lumen_short_range_ao_enabled(RID p_env) const {
+	Environment *env = environment_owner.get_or_null(p_env);
+	ERR_FAIL_NULL_V(env, true);
+	return env->lumen_short_range_ao_enabled;
+}
+
+bool RendererEnvironmentStorage::environment_get_lumen_screen_traces_enabled(RID p_env) const {
+	Environment *env = environment_owner.get_or_null(p_env);
+	ERR_FAIL_NULL_V(env, true);
+	return env->lumen_screen_traces_enabled;
+}
+
+bool RendererEnvironmentStorage::environment_get_lumen_radiosity_enabled(RID p_env) const {
+	Environment *env = environment_owner.get_or_null(p_env);
+	ERR_FAIL_NULL_V(env, true);
+	return env->lumen_radiosity_enabled;
+}
+
+bool RendererEnvironmentStorage::environment_get_lumen_radiance_cache_enabled(RID p_env) const {
+	Environment *env = environment_owner.get_or_null(p_env);
+	ERR_FAIL_NULL_V(env, true);
+	return env->lumen_radiance_cache_enabled;
+}
+
+RSE::EnvironmentLumenReflectionLightingMode RendererEnvironmentStorage::environment_get_lumen_reflection_lighting_mode(RID p_env) const {
+	Environment *env = environment_owner.get_or_null(p_env);
+	ERR_FAIL_NULL_V(env, RSE::ENV_LUMEN_LIGHTING_SURFACE_CACHE);
+	return env->lumen_reflection_lighting_mode;
+}
+
+int RendererEnvironmentStorage::environment_get_lumen_reflection_max_bounces(RID p_env) const {
+	Environment *env = environment_owner.get_or_null(p_env);
+	ERR_FAIL_NULL_V(env, 1);
+	return env->lumen_reflection_max_bounces;
+}
+
+int RendererEnvironmentStorage::environment_get_lumen_refraction_max_bounces(RID p_env) const {
+	Environment *env = environment_owner.get_or_null(p_env);
+	ERR_FAIL_NULL_V(env, 1);
+	return env->lumen_refraction_max_bounces;
+}
+
+bool RendererEnvironmentStorage::environment_get_lumen_far_field_enabled(RID p_env) const {
+	Environment *env = environment_owner.get_or_null(p_env);
+	ERR_FAIL_NULL_V(env, true);
+	return env->lumen_far_field_enabled;
+}
+
+bool RendererEnvironmentStorage::environment_get_lumen_heightfield_enabled(RID p_env) const {
+	Environment *env = environment_owner.get_or_null(p_env);
+	ERR_FAIL_NULL_V(env, true);
+	return env->lumen_heightfield_enabled;
+}
+
 // Adjustments
 
 void RendererEnvironmentStorage::environment_set_adjustment(RID p_env, bool p_enable, float p_brightness, float p_contrast, float p_saturation, bool p_use_1d_color_correction, RID p_color_correction) {

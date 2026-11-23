@@ -4,7 +4,9 @@
 
 **阶段 0 和阶段 1 的双引擎基准已完成。** RX 7900 XTX 上已采集 UE 硬件光追、UE 软件距离场和固定提交的 Godot Vulkan 基线，覆盖六组场景。后续实现可直接重放这些场景并使用已冻结的区域容差对照，专项功能的证据和开放项记录在矩阵中。[阶段 0 实测记录](misc/lumen_reference/RESULTS.md) · [阶段 1 实测记录](misc/lumen_reference/Phase1/RESULTS.md)
 
-**阶段 2 已实现并通过 Windows Vulkan 验收。** 延迟直接光、材质回退、离屏表面卡片、实例生命周期和调试输出通过 36 项主场景检查与 16 项专项检查。既有六场景首次重放为 70/72，独立重放为 72/72；同一帧在原版上的重复性波动已单独留档。专用编辑器位于 `bin/godot.windows.editor.x86_64.lumen.exe`。下一阶段为硬件动态 GI。[阶段 2 实测记录](misc/lumen_reference/Phase2/RESULTS.md)
+**阶段 2 已实现并通过 Windows Vulkan 验收。** 延迟直接光、材质回退、离屏表面卡片、实例生命周期和调试输出通过 36 项主场景检查与 16 项专项检查。既有六场景首次重放为 70/72，独立重放为 72/72；同一帧在原版上的重复性波动已单独留档。专用编辑器位于 `bin/godot.windows.editor.x86_64.lumen.exe`。[阶段 2 实测记录](misc/lumen_reference/Phase2/RESULTS.md)
+
+**阶段 3 已实现并通过 RX 7900 XTX 硬件动态 GI 验收。** 新增 `Environment` Lumen 接口、`LumenSceneRT` 静/动态（蒙皮）BLAS/TLAS 管理、Surface Cache 阴影直接光与多次漫反射 Radiosity、双级联世界空间 Radiance Cache、屏幕探针重要性采样与混合追踪、短程接触 AO 及双边时空滤波。12/12 项硬件 GI 专项检查（红墙离屏反光、纯硬件路径隔离、开关门、自发光移动与 0.15% 删除衰减、多次漫反射消融、天光室内外遮蔽、蒙皮动态 BLAS）与 52/52 项阶段 2 回归全部通过。[阶段 3 实测记录](misc/lumen_reference/Phase3/RESULTS.md)
 
 每完成一个可独立验证的阶段性成果，就将对应改动和验证记录提交到当前开发分支，并在进度汇报中注明提交号。
 

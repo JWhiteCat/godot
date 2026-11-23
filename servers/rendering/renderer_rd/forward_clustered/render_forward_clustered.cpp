@@ -31,6 +31,8 @@
 #include "render_forward_clustered.h"
 
 #include "lumen_card_lighting.h"
+#include "lumen_gi.h"
+#include "lumen_scene_rt.h"
 
 #include "core/config/project_settings.h"
 #include "servers/rendering/renderer_rd/environment/fog.h"
@@ -117,7 +119,9 @@ void RenderForwardClustered::RenderBufferDataForwardClustered::free_data() {
 		render_buffers->clear_context(RB_SCOPE_FORWARD_CLUSTERED);
 		render_buffers->clear_context(SNAME("lumen_surface_cache"));
 		render_buffers->clear_context(SNAME("lumen_card_scratch"));
+		render_buffers->clear_context(SNAME("lumen_gi"));
 		surface_cache = LumenSurfaceCache();
+		lumen_gi_state = LumenGIState();
 		render_buffers->clear_context(RB_SCOPE_SSDS);
 		render_buffers->clear_context(RB_SCOPE_SSIL);
 		render_buffers->clear_context(RB_SCOPE_SSAO);
@@ -1917,7 +1921,10 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
 	}
 
 	//p_render_data->scene_data->subsurface_scatter_width = subsurface_scatter_size;
-	const bool deferred_requested = surface_cache_enabled() && rb_data.is_valid() && !is_reflection_probe &&
+	const bool lumen_env_active = !is_reflection_probe && environment_uses_lumen(p_render_data->environment);
+	const bool lumen_gi_active = lumen_env_active && environment_get_lumen_gi_enabled(p_render_data->environment);
+	const bool lumen_reflection_active = lumen_env_active && environment_get_lumen_reflection_enabled(p_render_data->environment);
+	const bool deferred_requested = (surface_cache_enabled() || lumen_env_active) && rb_data.is_valid() && !is_reflection_probe &&
 			!GLOBAL_GET_CACHED(bool, "rendering/shading/overrides/force_vertex_shading") &&
 			rb->get_msaa_3d() == RSE::VIEWPORT_MSAA_DISABLED && p_render_data->scene_data->view_count == 1 && !using_upscaling &&
 			(p_render_data->render_region == Rect2i() || p_render_data->render_region == Rect2i(Vector2i(), rb->get_internal_size())) &&
@@ -1941,7 +1948,7 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
 	bool using_sdfgi = false;
 	bool using_voxelgi = false;
 	bool reverse_cull = p_render_data->scene_data->cam_transform.basis.determinant() < 0;
-	bool using_ssil = !is_reflection_probe && p_render_data->environment.is_valid() && environment_get_ssil_enabled(p_render_data->environment);
+	bool using_ssil = !is_reflection_probe && !lumen_gi_active && p_render_data->environment.is_valid() && environment_get_ssil_enabled(p_render_data->environment);
 	bool using_motion_pass = rb_data.is_valid() && using_upscaling;
 
 	if (is_reflection_probe) {
@@ -1978,10 +1985,10 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
 		}
 
 		if (p_render_data->environment.is_valid()) {
-			if (environment_get_sdfgi_enabled(p_render_data->environment) && get_debug_draw_mode() != RSE::VIEWPORT_DEBUG_DRAW_UNSHADED) {
+			if (!lumen_gi_active && environment_get_sdfgi_enabled(p_render_data->environment) && get_debug_draw_mode() != RSE::VIEWPORT_DEBUG_DRAW_UNSHADED) {
 				using_sdfgi = true;
 			}
-			if (environment_get_ssr_enabled(p_render_data->environment)) {
+			if (!lumen_reflection_active && environment_get_ssr_enabled(p_render_data->environment)) {
 				if (!p_render_data->transparent_bg) {
 					using_ssr = true;
 				} else {
@@ -2338,6 +2345,54 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
 				}
 				render_list_params.skip_deferred = true;
 				_render_list_with_draw_list(&render_list_params, opaque_framebuffer, RD::DRAW_DEFAULT_ALL, {}, 0.0f, 0u, p_render_data->render_region);
+
+				if (lumen_env_active && lumen_scene_rt) {
+					RENDER_TIMESTAMP("Lumen Dynamic GI");
+					if (!lumen_gi) {
+						lumen_gi = memnew(LumenGI);
+					}
+					const RID env = p_render_data->environment;
+					LumenGIParams gp;
+					gp.gi_enabled = lumen_gi_active;
+					gp.reflection_enabled = lumen_reflection_active;
+					const RSE::EnvironmentLumenTracingMode tmode = environment_get_lumen_tracing_mode(env);
+					gp.hardware_tracing = (tmode != RSE::ENV_LUMEN_TRACING_SOFTWARE) && lumen_scene_rt->is_supported();
+					gp.quality = environment_get_lumen_quality(env);
+					gp.gather_method = environment_get_lumen_final_gather_method(env);
+					gp.gi_energy = environment_get_lumen_gi_energy(env);
+					gp.sky_light_enabled = environment_get_lumen_sky_light_enabled(env);
+					gp.short_range_ao_enabled = environment_get_lumen_short_range_ao_enabled(env);
+					gp.screen_traces_enabled = environment_get_lumen_screen_traces_enabled(env);
+					gp.radiosity_enabled = environment_get_lumen_radiosity_enabled(env);
+					gp.radiance_cache_enabled = environment_get_lumen_radiance_cache_enabled(env);
+
+					const RSE::EnvironmentBG env_bg = environment_get_background(env);
+					const RSE::EnvironmentAmbientSource amb_src = environment_get_ambient_source(env);
+					const float bg_mult = environment_get_bg_energy_multiplier(env);
+					gp.sky_octmap = radiance_texture;
+					gp.ibl_exposure = 1.0f;
+					if (p_render_data->camera_attributes.is_valid()) {
+						gp.ibl_exposure = RSG::camera_attributes->camera_attributes_get_exposure_normalization_factor(p_render_data->camera_attributes);
+					}
+					if (radiance_texture.is_valid() && ((amb_src == RSE::ENV_AMBIENT_SOURCE_BG && env_bg == RSE::ENV_BG_SKY) || amb_src == RSE::ENV_AMBIENT_SOURCE_SKY)) {
+						gp.use_sky_octmap = true;
+						gp.sky_energy = bg_mult * environment_get_ambient_light_energy(env);
+						gp.radiance_border_size = p_render_data->scene_data->radiance_border_size;
+					} else if (amb_src == RSE::ENV_AMBIENT_SOURCE_BG && (env_bg == RSE::ENV_BG_CLEAR_COLOR || env_bg == RSE::ENV_BG_COLOR)) {
+						gp.sky_color = (env_bg == RSE::ENV_BG_CLEAR_COLOR ? p_default_bg_color : environment_get_bg_color(env)).srgb_to_linear();
+						gp.sky_energy = bg_mult;
+					} else if (amb_src == RSE::ENV_AMBIENT_SOURCE_COLOR) {
+						gp.sky_color = environment_get_ambient_light(env).srgb_to_linear();
+						gp.sky_energy = environment_get_ambient_light_energy(env);
+					} else {
+						gp.sky_energy = 0.0f;
+					}
+					gp.z_near = p_render_data->scene_data->z_near;
+					gp.cam_transform = p_render_data->scene_data->get_cam_transform();
+					gp.cam_projection = p_render_data->scene_data->get_cam_projection();
+
+					lumen_gi->render(rb, rb_data->lumen_gi_state, *lumen_scene_rt, gp);
+				}
 			} else {
 				if (rb->has_texture(SNAME("lumen_deferred"), SNAME("instance"))) {
 					rb->clear_context(SNAME("lumen_deferred"));
@@ -5381,8 +5436,17 @@ RenderForwardClustered::RenderForwardClustered() {
 }
 
 RenderForwardClustered::~RenderForwardClustered() {
+	if (lumen_gi) {
+		memdelete(lumen_gi);
+		lumen_gi = nullptr;
+	}
+	if (lumen_scene_rt) {
+		memdelete(lumen_scene_rt);
+		lumen_scene_rt = nullptr;
+	}
 	if (lumen_card_lighting) {
 		memdelete(lumen_card_lighting);
+		lumen_card_lighting = nullptr;
 	}
 	if (ss_effects != nullptr) {
 		memdelete(ss_effects);
