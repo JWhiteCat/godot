@@ -19,7 +19,7 @@ struct LumenCardLight {
 	vec4 area_y;
 };
 
-// Matches LumenRTInstanceGPU in lumen_scene_rt.h (80 bytes).
+// Matches LumenRTInstanceGPU in lumen_scene_rt.h (96 bytes).
 struct LumenRTInstance {
 	vec3 bounds_center;
 	int card_slot;
@@ -29,6 +29,8 @@ struct LumenRTInstance {
 	float metallic;
 	vec3 emission;
 	float roughness;
+	vec3 local_thin_axis;
+	float ior;
 	uint material_flags;
 	uint instance_id_lo;
 	uint instance_id_hi;
@@ -262,6 +264,165 @@ bool lumen_sample_surface_cache(
 			out_radiance = texelFetch(radiance_atlas, px, 0).rgb;
 			out_albedo = alb.rgb;
 			out_normal = card_n;
+			found = true;
+		}
+	}
+	return found;
+}
+
+vec3 lumen_fresnel_schlick(vec3 f0, float cos_theta) {
+	float x = clamp(1.0 - cos_theta, 0.0, 1.0);
+	float x2 = x * x;
+	return f0 + (1.0 - f0) * (x2 * x2 * x);
+}
+
+// Karis / Unreal Engine analytical Environment BRDF approximation for specular split-sum composite.
+vec3 lumen_env_brdf_approx(vec3 f0, float roughness, float n_dot_v) {
+	const vec4 c0 = vec4(-1.0, -0.0275, -0.572, 0.022);
+	const vec4 c1 = vec4(1.0, 0.0425, 1.04, -0.04);
+	vec4 r = roughness * c0 + c1;
+	float a004 = min(r.x * r.x, exp2(-9.28 * clamp(n_dot_v, 0.0, 1.0))) * r.x + r.y;
+	vec2 ab = vec2(-1.04, 1.04) * a004 + r.zw;
+	return f0 * ab.x + ab.y;
+}
+
+// GGX microfacet half-vector importance sampling in world space.
+vec3 lumen_sample_ggx_reflection(vec3 v, vec3 n, float roughness, vec2 u) {
+	if (roughness < 0.035) {
+		return normalize(reflect(-v, n));
+	}
+	float a = max(roughness * roughness, 0.001);
+	float phi = LUMEN_TWO_PI * u.x;
+	float cos_theta = sqrt((1.0 - u.y) / (1.0 + (a * a - 1.0) * u.y));
+	float sin_theta = sqrt(max(1.0 - cos_theta * cos_theta, 0.0));
+	vec3 t, b;
+	lumen_build_onb(n, t, b);
+	vec3 h = normalize(t * (cos(phi) * sin_theta) + b * (sin(phi) * sin_theta) + n * cos_theta);
+	vec3 r = reflect(-v, h);
+	if (dot(r, n) <= 0.0) {
+		r = normalize(reflect(-v, n));
+	}
+	return normalize(r);
+}
+
+// Direct GGX specular BRDF evaluation for Hit Lighting.
+vec3 lumen_ggx_direct_specular(vec3 n, vec3 v, vec3 l, vec3 f0, float roughness) {
+	float n_dot_l = max(dot(n, l), 0.0);
+	float n_dot_v = max(dot(n, v), 0.001);
+	if (n_dot_l <= 0.0) {
+		return vec3(0.0);
+	}
+	vec3 h = normalize(v + l);
+	float n_dot_h = max(dot(n, h), 0.0);
+	float v_dot_h = max(dot(v, h), 0.0);
+	float a = max(roughness * roughness, 0.002);
+	float a2 = a * a;
+	float denom = n_dot_h * n_dot_h * (a2 - 1.0) + 1.0;
+	float d = a2 / (LUMEN_PI * denom * denom + 1e-6);
+	float k = (roughness + 1.0);
+	k = (k * k) * 0.125;
+	float gv = n_dot_v / (n_dot_v * (1.0 - k) + k);
+	float gl = n_dot_l / (n_dot_l * (1.0 - k) + k);
+	vec3 f = lumen_fresnel_schlick(f0, v_dot_h);
+	return (d * gv * gl * f) / (4.0 * n_dot_v * n_dot_l + 1e-5) * n_dot_l;
+}
+
+// Extended Surface Cache lookup returning full material properties for Hit Lighting & multi-bounce reflections.
+bool lumen_sample_surface_cache_full(
+		int card_slot,
+		vec3 hit_pos,
+		vec3 ray_dir,
+		uint tile_size,
+		uint columns,
+		sampler2D radiance_atlas,
+		sampler2D radiosity_atlas,
+		sampler2D albedo_atlas,
+		sampler2D normal_atlas,
+		sampler2D orm_atlas,
+		sampler2D emission_atlas,
+		sampler2D depth_atlas,
+		usampler2D owners_tex,
+		sampler2D bounds_tex,
+		out vec3 out_radiance,
+		out vec3 out_radiosity,
+		out vec3 out_albedo,
+		out vec3 out_normal,
+		out vec3 out_orm,
+		out vec3 out_emission) {
+	out_radiance = vec3(0.0);
+	out_radiosity = vec3(0.0);
+	out_albedo = vec3(0.5);
+	out_normal = -ray_dir;
+	out_orm = vec3(1.0, 0.5, 0.0);
+	out_emission = vec3(0.0);
+	if (card_slot < 0) {
+		return false;
+	}
+	int base_page = card_slot * 6;
+	uvec4 owner0 = texelFetch(owners_tex, ivec2(0, base_page), 0);
+	if (owner0.w == 0u) {
+		return false;
+	}
+	vec3 center = texelFetch(bounds_tex, ivec2(0, base_page), 0).xyz;
+	vec3 extent = texelFetch(bounds_tex, ivec2(1, base_page), 0).xyz;
+	vec3 rel = hit_pos - center;
+
+	float best_score = 1e20;
+	bool found = false;
+
+	for (uint face = 0u; face < 6u; face++) {
+		vec3 x, y, z;
+		uint axis;
+		lumen_card_basis(face, x, y, z, axis);
+		float facing = dot(z, -ray_dir);
+		if (facing < -0.15) {
+			continue;
+		}
+		float half_x = max(dot(abs(x), extent), 0.001);
+		float half_y = max(dot(abs(y), extent), 0.001);
+		float half_z = extent[axis];
+		float margin = max(0.01, half_z * 0.01);
+		vec2 ndc = vec2(dot(rel, x) / half_x, dot(rel, y) / half_y);
+		if (any(greaterThan(abs(ndc), vec2(1.08)))) {
+			continue;
+		}
+		vec2 tile_uv = clamp(ndc * 0.5 + 0.5, 0.0, 0.9999);
+		ivec2 local_px = clamp(ivec2(tile_uv * float(tile_size)), ivec2(0), ivec2(int(tile_size) - 1));
+		int page = base_page + int(face);
+		ivec2 tile_origin = ivec2((page % int(columns)) * int(tile_size), (page / int(columns)) * int(tile_size));
+		ivec2 px = tile_origin + local_px;
+
+		vec4 alb = texelFetch(albedo_atlas, px, 0);
+		if (alb.a <= 0.0) {
+			const ivec2 offs[4] = ivec2[4](ivec2(1, 0), ivec2(-1, 0), ivec2(0, 1), ivec2(0, -1));
+			for (int k = 0; k < 4; k++) {
+				ivec2 nlocal = clamp(local_px + offs[k], ivec2(0), ivec2(int(tile_size) - 1));
+				ivec2 npx = tile_origin + nlocal;
+				vec4 nalb = texelFetch(albedo_atlas, npx, 0);
+				if (nalb.a > 0.0) {
+					px = npx;
+					alb = nalb;
+					break;
+				}
+			}
+		}
+		if (alb.a <= 0.0) {
+			continue;
+		}
+		float card_depth = texelFetch(depth_atlas, px, 0).r;
+		float expected_depth = half_z + margin - dot(rel, z);
+		float depth_err = abs(card_depth - expected_depth);
+		vec3 card_n = normalize(mat3(x, y, z) * (texelFetch(normal_atlas, px, 0).xyz * 2.0 - 1.0));
+		float n_facing = dot(card_n, -ray_dir);
+		float score = depth_err + max(0.0, 0.5 - n_facing) * max(half_z, 0.25) + max(0.0, 0.5 - facing) * 0.2;
+		if (score < best_score) {
+			best_score = score;
+			out_radiance = texelFetch(radiance_atlas, px, 0).rgb;
+			out_radiosity = texelFetch(radiosity_atlas, px, 0).rgb;
+			out_albedo = alb.rgb;
+			out_normal = card_n;
+			out_orm = texelFetch(orm_atlas, px, 0).rgb;
+			out_emission = texelFetch(emission_atlas, px, 0).rgb;
 			found = true;
 		}
 	}

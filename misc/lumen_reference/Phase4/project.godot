@@ -1,0 +1,17 @@
+config_version=5
+
+[application]
+
+config/name="Lumen Phase 4 Reflections Validation"
+run/main_scene="res://capture.tscn"
+config/features=PackedStringArray("4.7", "Forward Plus")
+
+[physics]
+
+3d/physics_engine="Dummy"
+
+[rendering]
+
+lights_and_shadows/use_physical_light_units=true
+renderer/rendering_method="forward_plus"
+renderer/lumen/deferred_enabled=true

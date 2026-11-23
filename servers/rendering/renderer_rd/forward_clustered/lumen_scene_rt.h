@@ -38,7 +38,7 @@
 
 namespace RendererSceneRenderImplementation {
 
-// Matches LumenRTInstance std430 layout in lumen_common_inc.glsl (80 bytes).
+// Matches LumenRTInstance std430 layout in lumen_common_inc.glsl (96 bytes).
 struct LumenRTInstanceGPU {
 	float bounds_center[3];
 	int32_t card_slot;
@@ -48,12 +48,14 @@ struct LumenRTInstanceGPU {
 	float metallic;
 	float emission[3];
 	float roughness;
+	float local_thin_axis[3];
+	float ior;
 	uint32_t material_flags;
 	uint32_t instance_id_lo;
 	uint32_t instance_id_hi;
 	uint32_t padding;
 };
-static_assert(sizeof(LumenRTInstanceGPU) == 80);
+static_assert(sizeof(LumenRTInstanceGPU) == 96);
 
 // Matches LumenCardLight std430 layout in lumen_common_inc.glsl (96 bytes).
 struct LumenLightGPU {

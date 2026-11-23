@@ -32,6 +32,7 @@
 
 #include "lumen_card_lighting.h"
 #include "lumen_gi.h"
+#include "lumen_reflections.h"
 #include "lumen_scene_rt.h"
 
 #include "core/config/project_settings.h"
@@ -120,8 +121,10 @@ void RenderForwardClustered::RenderBufferDataForwardClustered::free_data() {
 		render_buffers->clear_context(SNAME("lumen_surface_cache"));
 		render_buffers->clear_context(SNAME("lumen_card_scratch"));
 		render_buffers->clear_context(SNAME("lumen_gi"));
+		render_buffers->clear_context(SNAME("lumen_reflections"));
 		surface_cache = LumenSurfaceCache();
 		lumen_gi_state = LumenGIState();
+		lumen_reflection_state = LumenReflectionState();
 		render_buffers->clear_context(RB_SCOPE_SSDS);
 		render_buffers->clear_context(RB_SCOPE_SSIL);
 		render_buffers->clear_context(RB_SCOPE_SSAO);
@@ -2392,6 +2395,33 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
 					gp.cam_projection = p_render_data->scene_data->get_cam_projection();
 
 					lumen_gi->render(rb, rb_data->lumen_gi_state, *lumen_scene_rt, gp);
+
+					if (lumen_reflection_active) {
+						RENDER_TIMESTAMP("Lumen Reflections");
+						if (!lumen_reflections) {
+							lumen_reflections = memnew(LumenReflections);
+						}
+						LumenReflectionParams rp;
+						rp.hardware_tracing = gp.hardware_tracing;
+						rp.gi_enabled = gp.gi_enabled;
+						rp.sky_light_enabled = gp.sky_light_enabled;
+						rp.use_sky_octmap = gp.use_sky_octmap;
+						rp.screen_traces_enabled = gp.screen_traces_enabled;
+						rp.radiance_cache_enabled = gp.radiance_cache_enabled;
+						rp.lighting_mode = environment_get_lumen_reflection_lighting_mode(env);
+						rp.quality = gp.quality;
+						rp.max_bounces = environment_get_lumen_reflection_max_bounces(env);
+						rp.refraction_max_bounces = environment_get_lumen_refraction_max_bounces(env);
+						rp.sky_color = gp.sky_color;
+						rp.sky_energy = gp.sky_energy;
+						rp.radiance_border_size = gp.radiance_border_size;
+						rp.ibl_exposure = gp.ibl_exposure;
+						rp.z_near = gp.z_near;
+						rp.sky_octmap = gp.sky_octmap;
+						rp.cam_transform = gp.cam_transform;
+						rp.cam_projection = gp.cam_projection;
+						lumen_reflections->render(rb, rb_data->lumen_reflection_state, rb_data->lumen_gi_state, *lumen_scene_rt, rp);
+					}
 				}
 			} else {
 				if (rb->has_texture(SNAME("lumen_deferred"), SNAME("instance"))) {
@@ -5436,6 +5466,10 @@ RenderForwardClustered::RenderForwardClustered() {
 }
 
 RenderForwardClustered::~RenderForwardClustered() {
+	if (lumen_reflections) {
+		memdelete(lumen_reflections);
+		lumen_reflections = nullptr;
+	}
 	if (lumen_gi) {
 		memdelete(lumen_gi);
 		lumen_gi = nullptr;

@@ -38,6 +38,7 @@
 #include "servers/rendering/renderer_rd/effects/ss_effects.h"
 #include "servers/rendering/renderer_rd/effects/taa.h"
 #include "servers/rendering/renderer_rd/forward_clustered/lumen_gi.h"
+#include "servers/rendering/renderer_rd/forward_clustered/lumen_reflections.h"
 #include "servers/rendering/renderer_rd/forward_clustered/lumen_surface_cache.h"
 #include "servers/rendering/renderer_rd/forward_clustered/scene_shader_forward_clustered.h"
 #include "servers/rendering/renderer_rd/renderer_scene_render_rd.h"
@@ -97,6 +98,7 @@ class RenderForwardClustered : public RendererSceneRenderRD {
 	LumenCardLighting *lumen_card_lighting = nullptr;
 	LumenSceneRT *lumen_scene_rt = nullptr;
 	LumenGI *lumen_gi = nullptr;
+	LumenReflections *lumen_reflections = nullptr;
 
 public:
 	/* Framebuffer */
@@ -115,6 +117,7 @@ public:
 		ClusterBuilderRD *cluster_builder = nullptr;
 		LumenSurfaceCache surface_cache;
 		LumenGIState lumen_gi_state;
+		LumenReflectionState lumen_reflection_state;
 
 		struct SSEffectsData {
 			Projection ssil_last_frame_projections[RendererSceneRender::MAX_RENDER_VIEWS];

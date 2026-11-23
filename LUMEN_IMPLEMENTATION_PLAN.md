@@ -6,7 +6,9 @@
 
 **阶段 2 已实现并通过 Windows Vulkan 验收。** 延迟直接光、材质回退、离屏表面卡片、实例生命周期和调试输出通过 36 项主场景检查与 16 项专项检查。既有六场景首次重放为 70/72，独立重放为 72/72；同一帧在原版上的重复性波动已单独留档。专用编辑器位于 `bin/godot.windows.editor.x86_64.lumen.exe`。[阶段 2 实测记录](misc/lumen_reference/Phase2/RESULTS.md)
 
-**阶段 3 已实现并通过 RX 7900 XTX 硬件动态 GI 验收。** 新增 `Environment` Lumen 接口、`LumenSceneRT` 静/动态（蒙皮）BLAS/TLAS 管理、Surface Cache 阴影直接光与多次漫反射 Radiosity、双级联世界空间 Radiance Cache、屏幕探针重要性采样与混合追踪、短程接触 AO 及双边时空滤波。12/12 项硬件 GI 专项检查（红墙离屏反光、纯硬件路径隔离、开关门、自发光移动与 0.15% 删除衰减、多次漫反射消融、天光室内外遮蔽、蒙皮动态 BLAS）与 52/52 项阶段 2 回归全部通过。[阶段 3 实测记录](misc/lumen_reference/Phase3/RESULTS.md)
+**阶段 3 已实现并通过 RX 7900 XTX 硬件动态 GI 验收。** 新增 `Environment` Lumen 接口、`LumenSceneRT` 静/动态（蒙皮）BLAS/TLAS 管理、Surface Cache 阴影直接光与多次漫反射 Radiosity、双级联世界空间 Radiance Cache、屏幕探针重要性采样与混合追踪、短程接触 AO 及双边时空滤波。12/12 项硬件 GI 专项检查（红墙离屏反光、纯硬件路径隔离、开关门、自发光移动与 0.15% 删除衰减、多次漫反射消融、天光室内外遮蔽、蒙皮动态 BLAS）与 52/52 项阶段 2 回归全部通过（提交 `56050a46d5`）。[阶段 3 实测记录](misc/lumen_reference/Phase3/RESULTS.md)
+
+**阶段 4 已实现并通过 RX 7900 XTX 硬件反射验收。** 新增 `LumenReflections`（Surface Cache 着色、逐命中阴影与 GGX 命中点着色、光滑/粗糙度阶梯与粗糙 GI 过渡、镜中镜多次递归反弹、透明玻璃射线折射、关闭动态 GI 的独立反射及粗糙度自适应时空降噪）。6/6 项硬件反射专项与 16/16 项缓存压力回归全部通过。[阶段 4 实测记录](misc/lumen_reference/Phase4/RESULTS.md)
 
 每完成一个可独立验证的阶段性成果，就将对应改动和验证记录提交到当前开发分支，并在进度汇报中注明提交号。
 

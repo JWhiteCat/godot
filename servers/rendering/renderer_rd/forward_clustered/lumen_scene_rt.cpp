@@ -445,20 +445,34 @@ void LumenSceneRT::update(
 	gpu_instances.reserve(p_instances.size());
 	tlas_instances.reserve(p_instances.size());
 
+	RendererRD::MeshStorage *mesh_storage = RendererRD::MeshStorage::get_singleton();
 	for (const RendererSceneRender::SurfaceCacheCandidate &cand : p_instances) {
 		const auto *geom = static_cast<const RenderForwardClustered::GeometryInstanceForwardClustered *>(cand.geometry);
-		if (!geom || !geom->transformed_aabb.has_surface() || !geom->transformed_aabb.is_finite() || geom->force_alpha < 0.99f) {
+		if (!geom || !geom->transformed_aabb.has_surface() || !geom->transformed_aabb.is_finite()) {
 			continue;
 		}
 		bool has_opaque = false;
+		bool has_alpha = false;
 		uint32_t mat_flags = 0;
 		for (auto *surf = geom->surface_caches; surf; surf = surf->next) {
 			if (surf->flags & RenderForwardClustered::GeometryInstanceSurfaceDataCache::FLAG_PASS_OPAQUE) {
 				has_opaque = true;
-				mat_flags |= 1u;
+				mat_flags |= (1u << 0u);
+			}
+			if (surf->shader) {
+				if (surf->shader->uses_alpha_pass() || geom->force_alpha < 0.99f) {
+					has_alpha = true;
+					mat_flags |= (1u << 5u); // GLASS / TRANSLUCENT
+				}
+				if (surf->shader->uses_transmittance) {
+					mat_flags |= (1u << 1u); // TWO_SIDED_FOLIAGE
+				}
+				if (surf->shader->uses_sss) {
+					mat_flags |= (1u << 4u); // SSS
+				}
 			}
 		}
-		if (!has_opaque) {
+		if (!has_opaque && !has_alpha) {
 			continue;
 		}
 
@@ -482,16 +496,34 @@ void LumenSceneRT::update(
 		meta.bounds_center[0] = center.x;
 		meta.bounds_center[1] = center.y;
 		meta.bounds_center[2] = center.z;
-		meta.card_slot = slot_ptr ? *slot_ptr : -1;
+		meta.card_slot = (has_opaque && slot_ptr) ? *slot_ptr : -1;
 		meta.bounds_extent[0] = extent.x;
 		meta.bounds_extent[1] = extent.y;
 		meta.bounds_extent[2] = extent.z;
 		meta.layers = geom->layer_mask;
-		meta.albedo[0] = 0.5f;
-		meta.albedo[1] = 0.5f;
-		meta.albedo[2] = 0.5f;
+		meta.albedo[0] = has_alpha ? 0.92f : 0.5f;
+		meta.albedo[1] = has_alpha ? 0.96f : 0.5f;
+		meta.albedo[2] = has_alpha ? 0.98f : 0.5f;
 		meta.metallic = 0.0f;
-		meta.roughness = 0.5f;
+		meta.roughness = has_alpha ? 0.04f : 0.5f;
+
+		// Compute local thinnest axis for exact tilted pane refraction normal.
+		Vector3 thin_axis(0.0f, 0.0f, 1.0f);
+		if (cand.base.is_valid()) {
+			const AABB local_aabb = mesh_storage->mesh_get_aabb(cand.base);
+			if (local_aabb.size.x <= local_aabb.size.y && local_aabb.size.x <= local_aabb.size.z) {
+				thin_axis = Vector3(1.0f, 0.0f, 0.0f);
+			} else if (local_aabb.size.y <= local_aabb.size.x && local_aabb.size.y <= local_aabb.size.z) {
+				thin_axis = Vector3(0.0f, 1.0f, 0.0f);
+			} else {
+				thin_axis = Vector3(0.0f, 0.0f, 1.0f);
+			}
+		}
+		meta.local_thin_axis[0] = thin_axis.x;
+		meta.local_thin_axis[1] = thin_axis.y;
+		meta.local_thin_axis[2] = thin_axis.z;
+		meta.ior = 1.5f;
+
 		meta.material_flags = mat_flags;
 		const uint64_t id = cand.instance.get_id();
 		meta.instance_id_lo = uint32_t(id);
@@ -502,7 +534,7 @@ void LumenSceneRT::update(
 			RD::AccelerationStructureInstance inst;
 			inst.transform = geom->transform;
 			inst.id = idx;
-			inst.mask = 0x01;
+			inst.mask = has_opaque ? 0x01 : 0x02;
 			inst.hit_sbt_range = int64_t(1) << 32;
 			inst.flags = RD::ACCELERATION_STRUCTURE_INSTANCE_TRIANGLE_FACING_CULL_DISABLE_BIT;
 			inst.blas = blas;

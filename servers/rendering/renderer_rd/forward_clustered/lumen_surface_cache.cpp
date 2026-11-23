@@ -190,52 +190,66 @@ void RenderForwardClustered::update_surface_cache(const Ref<RenderSceneBuffers> 
 	ERR_FAIL_COND(fb.is_null());
 
 	uint32_t refreshed = 0;
-	for (uint32_t scanned = 0; scanned < Cache::SLOT_COUNT && refreshed < Cache::UPDATES_PER_FRAME; scanned++) {
-		uint32_t index = cache.next_slot;
-		cache.next_slot = (cache.next_slot + 1) % Cache::SLOT_COUNT;
-		const Candidate *candidate = residents[index];
-		Cache::Slot &slot = cache.slots[index];
-		if (!candidate) {
-			continue;
-		}
-		// ImageTexture data can change in place without a material RID/parameter update.
-		const bool refresh_texture = candidate->textured && frame - slot.last_capture_frame >= Cache::TEXTURE_REFRESH_FRAMES;
-		if (slot.revision != 0 && !candidate->animated && !refresh_texture) {
-			continue;
-		}
-		if (candidate->source->mesh_instance.is_valid()) {
-			RSG::mesh_storage->mesh_instance_check_for_update(candidate->source->mesh_instance);
-			RSG::mesh_storage->update_mesh_instances();
-		}
-		cull_argument.clear();
-		cull_argument.push_back(candidate->source->geometry);
-		const Vector3 half = slot.bounds.size * 0.5;
-		for (uint32_t face = 0; face < Cache::FACES; face++) {
-			Vector3 outward;
-			outward[face / 2] = (face % 2 == 0) ? 1.0 : -1.0;
-			const Basis basis = Basis::looking_at(-outward, face / 2 == 1 ? Vector3(0, 0, 1) : Vector3(0, 1, 0));
-			const real_t width = MAX(real_t(0.001), half.dot(basis.get_column(0).abs()));
-			const real_t height = MAX(real_t(0.001), half.dot(basis.get_column(1).abs()));
-			const real_t thickness = half[face / 2];
-			const real_t margin = MAX(real_t(0.01), thickness * 0.01);
-			const Transform3D camera(basis, slot.bounds.get_center() + outward * (thickness + margin));
-			Projection projection;
-			projection.set_orthogonal(-width, width, -height, height, margin * 0.5, 2.0 * (thickness + margin));
-			_render_material_pass(camera, projection, true, cull_argument, fb, Rect2i(Point2i(), tile), 1.0f, true);
-			const uint32_t page = index * Cache::FACES + face;
-			const Vector3 dst((page % Cache::COLUMNS) * Cache::PAGE_SIZE, (page / Cache::COLUMNS) * Cache::PAGE_SIZE, 0);
-			for (int layer = 0; layer < 5; layer++) {
-				rd->texture_copy(scratch[layer], atlas[layer], Vector3(), dst, Vector3(tile.x, tile.y, 1), 0, 0, 0, 0);
+	// First prioritize invalidated/new slots (revision == 0) so moved/added offscreen objects update immediately.
+	for (uint32_t pass = 0; pass < 2 && refreshed < Cache::UPDATES_PER_FRAME; pass++) {
+		for (uint32_t scanned = 0; scanned < Cache::SLOT_COUNT && refreshed < Cache::UPDATES_PER_FRAME; scanned++) {
+			uint32_t index = (pass == 0) ? scanned : cache.next_slot;
+			if (pass == 1) {
+				cache.next_slot = (cache.next_slot + 1) % Cache::SLOT_COUNT;
 			}
+			const Candidate *candidate = residents[index];
+			Cache::Slot &slot = cache.slots[index];
+			if (!candidate) {
+				continue;
+			}
+			// ImageTexture data can change in place without a material RID/parameter update.
+			const bool refresh_texture = candidate->textured && frame - slot.last_capture_frame >= Cache::TEXTURE_REFRESH_FRAMES;
+			if (pass == 0) {
+				if (slot.revision != 0) {
+					continue;
+				}
+			} else {
+				if (slot.revision != 0 && !candidate->animated && !refresh_texture) {
+					continue;
+				}
+				if (slot.last_capture_frame == frame) {
+					continue;
+				}
+			}
+			if (candidate->source->mesh_instance.is_valid()) {
+				RSG::mesh_storage->mesh_instance_check_for_update(candidate->source->mesh_instance);
+				RSG::mesh_storage->update_mesh_instances();
+			}
+			cull_argument.clear();
+			cull_argument.push_back(candidate->source->geometry);
+			const Vector3 half = slot.bounds.size * 0.5;
+			for (uint32_t face = 0; face < Cache::FACES; face++) {
+				Vector3 outward;
+				outward[face / 2] = (face % 2 == 0) ? 1.0 : -1.0;
+				const Basis basis = Basis::looking_at(-outward, face / 2 == 1 ? Vector3(0, 0, 1) : Vector3(0, 1, 0));
+				const real_t width = MAX(real_t(0.001), half.dot(basis.get_column(0).abs()));
+				const real_t height = MAX(real_t(0.001), half.dot(basis.get_column(1).abs()));
+				const real_t thickness = half[face / 2];
+				const real_t margin = MAX(real_t(0.01), thickness * 0.01);
+				const Transform3D camera(basis, slot.bounds.get_center() + outward * (thickness + margin));
+				Projection projection;
+				projection.set_orthogonal(-width, width, -height, height, margin * 0.5, 2.0 * (thickness + margin));
+				_render_material_pass(camera, projection, true, cull_argument, fb, Rect2i(Point2i(), tile), 1.0f, true);
+				const uint32_t page = index * Cache::FACES + face;
+				const Vector3 dst((page % Cache::COLUMNS) * Cache::PAGE_SIZE, (page / Cache::COLUMNS) * Cache::PAGE_SIZE, 0);
+				for (int layer = 0; layer < 5; layer++) {
+					rd->texture_copy(scratch[layer], atlas[layer], Vector3(), dst, Vector3(tile.x, tile.y, 1), 0, 0, 0, 0);
+				}
+			}
+			cull_argument.clear();
+			slot.last_capture_frame = frame;
+			slot.revision = cache.next_revision++;
+			if (cache.next_revision == 0) {
+				cache.next_revision = 1;
+			}
+			metadata_dirty = true;
+			refreshed++;
 		}
-		cull_argument.clear();
-		slot.last_capture_frame = frame;
-		slot.revision = cache.next_revision++;
-		if (cache.next_revision == 0) {
-			cache.next_revision = 1;
-		}
-		metadata_dirty = true;
-		refreshed++;
 	}
 
 	if (metadata_dirty) {
