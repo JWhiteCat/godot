@@ -326,11 +326,11 @@ def extract_draw_mesh(rd, ctrl, eid: int, part_name: str, is_overlay: bool = Fal
         positions.append((px, py, pz))
 
         u, v = struct.unpack_from("<2f", v_raw, base + uv0_ofs)
-        uv0.append((u, 1.0 - v))  # Flip V from Unity bottom-left to Godot/Vulkan top-left
+        uv0.append((u, v))  # RenderDoc Unity D3D11 PNGs are stored bottom-up (row 0 = Unity v=0 = Godot UV.y=0)
 
         if uv1_ofs is not None:
             u2, v2 = struct.unpack_from("<2f", v_raw, base + uv1_ofs)
-            uv1.append((u2, 1.0 - v2))
+            uv1.append((u2, v2))
 
         if nrm_ofs is not None:
             nx, ny, nz = struct.unpack_from("<3f", v_raw, base + nrm_ofs)
