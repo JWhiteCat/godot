@@ -1,0 +1,295 @@
+[gd_scene load_steps=34 format=3]
+
+[ext_resource type="Script" path="res://main.gd" id="1_main"]
+
+[sub_resource type="ProceduralSkyMaterial" id="SkyMat_1"]
+sky_top_color = Color(0.18, 0.36, 0.68, 1)
+sky_horizon_color = Color(0.62, 0.72, 0.84, 1)
+ground_bottom_color = Color(0.12, 0.11, 0.10, 1)
+ground_horizon_color = Color(0.32, 0.30, 0.28, 1)
+sun_angle_max = 22.0
+
+[sub_resource type="Sky" id="Sky_1"]
+sky_material = SubResource("SkyMat_1")
+
+[sub_resource type="Environment" id="Env_1"]
+background_mode = 2
+background_intensity = 30000.0
+sky = SubResource("Sky_1")
+ambient_light_source = 3
+ambient_light_sky_contribution = 1.0
+ambient_light_energy = 1.0
+reflected_light_source = 1
+tonemap_mode = 3
+tonemap_exposure = 1.0
+volumetric_fog_enabled = false
+volumetric_fog_density = 0.035
+volumetric_fog_albedo = Color(0.92, 0.94, 0.98, 1)
+volumetric_fog_emission_energy = 0.0
+lumen_gi_enabled = true
+lumen_reflection_enabled = true
+lumen_tracing_mode = 0
+lumen_quality = 2
+lumen_final_gather_method = 0
+lumen_gi_energy = 1.0
+lumen_sky_light_enabled = true
+lumen_short_range_ao_enabled = true
+lumen_screen_traces_enabled = true
+lumen_radiosity_enabled = true
+lumen_radiance_cache_enabled = true
+lumen_reflection_lighting_mode = 1
+lumen_reflection_max_bounces = 3
+lumen_refraction_max_bounces = 2
+
+[sub_resource type="CameraAttributesPhysical" id="CamAttr_1"]
+exposure_sensitivity = 100.0
+exposure_aperture = 11.0
+exposure_shutter_speed = 125.0
+
+[sub_resource type="BoxMesh" id="Mesh_Floor"]
+size = Vector3(14, 0.2, 14)
+
+[sub_resource type="StandardMaterial3D" id="Mat_Floor"]
+albedo_color = Color(0.56, 0.56, 0.56, 1)
+roughness = 0.72
+
+[sub_resource type="BoxMesh" id="Mesh_CeilingSlab"]
+size = Vector3(10, 0.2, 3.2)
+
+[sub_resource type="StandardMaterial3D" id="Mat_WhiteWall"]
+albedo_color = Color(0.84, 0.84, 0.84, 1)
+roughness = 0.85
+
+[sub_resource type="BoxMesh" id="Mesh_BackWall"]
+size = Vector3(10, 4.0, 0.25)
+
+[sub_resource type="BoxMesh" id="Mesh_SideWall"]
+size = Vector3(0.25, 4.0, 9.0)
+
+[sub_resource type="StandardMaterial3D" id="Mat_RedWall"]
+albedo_color = Color(0.86, 0.07, 0.05, 1)
+roughness = 0.82
+
+[sub_resource type="StandardMaterial3D" id="Mat_BlueWall"]
+albedo_color = Color(0.06, 0.22, 0.86, 1)
+roughness = 0.82
+
+[sub_resource type="BoxMesh" id="Mesh_Mirror"]
+size = Vector3(4.2, 2.5, 0.1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_Mirror"]
+albedo_color = Color(0.95, 0.96, 0.98, 1)
+metallic = 1.0
+roughness = 0.02
+
+[sub_resource type="BoxMesh" id="Mesh_Door"]
+size = Vector3(2.8, 3.2, 0.2)
+
+[sub_resource type="StandardMaterial3D" id="Mat_Door"]
+albedo_color = Color(0.68, 0.64, 0.58, 1)
+roughness = 0.78
+
+[sub_resource type="BoxMesh" id="Mesh_Emitter"]
+size = Vector3(0.9, 0.9, 0.9)
+
+[sub_resource type="StandardMaterial3D" id="Mat_EmitterAmber"]
+albedo_color = Color(1.0, 0.52, 0.12, 1)
+roughness = 0.4
+emission_enabled = true
+emission = Color(1.0, 0.48, 0.10, 1)
+emission_intensity = 65000.0
+
+[sub_resource type="BoxMesh" id="Mesh_OffscreenSign"]
+size = Vector3(2.8, 2.0, 0.2)
+
+[sub_resource type="StandardMaterial3D" id="Mat_EmitterCyan"]
+albedo_color = Color(0.15, 0.90, 1.0, 1)
+roughness = 0.35
+emission_enabled = true
+emission = Color(0.15, 0.90, 1.0, 1)
+emission_intensity = 55000.0
+
+[sub_resource type="SphereMesh" id="Mesh_Sphere"]
+radius = 0.48
+height = 0.96
+
+[sub_resource type="StandardMaterial3D" id="Mat_Metal0"]
+albedo_color = Color(0.92, 0.92, 0.92, 1)
+metallic = 1.0
+roughness = 0.03
+
+[sub_resource type="StandardMaterial3D" id="Mat_Metal1"]
+albedo_color = Color(0.92, 0.85, 0.65, 1)
+metallic = 1.0
+roughness = 0.22
+
+[sub_resource type="StandardMaterial3D" id="Mat_Metal2"]
+albedo_color = Color(0.82, 0.86, 0.92, 1)
+metallic = 1.0
+roughness = 0.48
+
+[sub_resource type="StandardMaterial3D" id="Mat_Clearcoat"]
+albedo_color = Color(0.10, 0.35, 0.16, 1)
+roughness = 0.68
+clearcoat_enabled = true
+clearcoat = 1.0
+clearcoat_roughness = 0.04
+
+[sub_resource type="StandardMaterial3D" id="Mat_Aniso"]
+albedo_color = Color(0.88, 0.82, 0.72, 1)
+metallic = 1.0
+roughness = 0.28
+anisotropy_enabled = true
+anisotropy = 0.85
+
+[sub_resource type="BoxMesh" id="Mesh_Glass"]
+size = Vector3(1.6, 1.8, 0.06)
+
+[sub_resource type="StandardMaterial3D" id="Mat_Glass"]
+transparency = 1
+albedo_color = Color(0.82, 0.94, 1.0, 0.22)
+roughness = 0.04
+
+[sub_resource type="BoxMesh" id="Mesh_Water"]
+size = Vector3(3.6, 0.08, 2.2)
+
+[sub_resource type="StandardMaterial3D" id="Mat_Water"]
+transparency = 1
+albedo_color = Color(0.08, 0.32, 0.45, 0.38)
+roughness = 0.03
+
+[sub_resource type="BoxMesh" id="Mesh_Pillar"]
+size = Vector3(0.55, 3.8, 0.55)
+
+[node name="LumenShowcase" type="Node3D"]
+script = ExtResource("1_main")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Env_1")
+camera_attributes = SubResource("CamAttr_1")
+
+[node name="SunLight" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.5, -0.612372, 0.612372, 0, 0.707107, 0.707107, -0.866025, -0.353553, 0.353553, 6, 8, 4)
+light_color = Color(1.0, 0.97, 0.92, 1)
+light_intensity_lux = 100000.0
+shadow_enabled = true
+
+[node name="AccentOmni" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.2, 2.9, -0.8)
+light_color = Color(1.0, 0.92, 0.82, 1)
+light_intensity_lumens = 45000.0
+shadow_enabled = true
+omni_range = 14.0
+
+[node name="Camera3D" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.996195, 0.0871557, 0, -0.0871557, 0.996195, 0, 1.85, 5.4)
+current = true
+fov = 60.0
+near = 0.05
+far = 500.0
+
+[node name="Architecture" type="Node3D" parent="."]
+
+[node name="Floor" type="MeshInstance3D" parent="Architecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.1, 0)
+mesh = SubResource("Mesh_Floor")
+surface_material_override/0 = SubResource("Mat_Floor")
+
+[node name="CeilingBack" type="MeshInstance3D" parent="Architecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4.0, -3.4)
+mesh = SubResource("Mesh_CeilingSlab")
+surface_material_override/0 = SubResource("Mat_WhiteWall")
+
+[node name="CeilingFront" type="MeshInstance3D" parent="Architecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4.0, 2.4)
+mesh = SubResource("Mesh_CeilingSlab")
+surface_material_override/0 = SubResource("Mat_WhiteWall")
+
+[node name="BackWall" type="MeshInstance3D" parent="Architecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.0, -4.9)
+mesh = SubResource("Mesh_BackWall")
+surface_material_override/0 = SubResource("Mat_WhiteWall")
+
+[node name="RedWallLeft" type="MeshInstance3D" parent="Architecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.9, 2.0, -0.5)
+mesh = SubResource("Mesh_SideWall")
+surface_material_override/0 = SubResource("Mat_RedWall")
+
+[node name="BlueWallRight" type="MeshInstance3D" parent="Architecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.9, 2.0, -0.5)
+mesh = SubResource("Mesh_SideWall")
+surface_material_override/0 = SubResource("Mat_BlueWall")
+
+[node name="MirrorPanel" type="MeshInstance3D" parent="Architecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.75, -4.7)
+mesh = SubResource("Mesh_Mirror")
+surface_material_override/0 = SubResource("Mat_Mirror")
+
+[node name="MirrorOpposite" type="MeshInstance3D" parent="Architecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.75, 7.2)
+mesh = SubResource("Mesh_Mirror")
+surface_material_override/0 = SubResource("Mat_Mirror")
+
+[node name="OffscreenCyanEmitter" type="MeshInstance3D" parent="Architecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.5, 2.1, 6.8)
+mesh = SubResource("Mesh_OffscreenSign")
+surface_material_override/0 = SubResource("Mat_EmitterCyan")
+
+[node name="PillarLeft" type="MeshInstance3D" parent="Architecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.2, 1.9, -2.6)
+mesh = SubResource("Mesh_Pillar")
+surface_material_override/0 = SubResource("Mat_WhiteWall")
+
+[node name="PillarRight" type="MeshInstance3D" parent="Architecture"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.2, 1.9, -2.6)
+mesh = SubResource("Mesh_Pillar")
+surface_material_override/0 = SubResource("Mat_WhiteWall")
+
+[node name="DynamicObjects" type="Node3D" parent="."]
+
+[node name="SlidingDoor" type="MeshInstance3D" parent="DynamicObjects"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.1, 1.6, 1.8)
+mesh = SubResource("Mesh_Door")
+surface_material_override/0 = SubResource("Mat_Door")
+
+[node name="MovingEmitter" type="MeshInstance3D" parent="DynamicObjects"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0, 2.35, -0.6)
+mesh = SubResource("Mesh_Emitter")
+surface_material_override/0 = SubResource("Mat_EmitterAmber")
+
+[node name="MaterialShowcase" type="Node3D" parent="."]
+
+[node name="SphereMirror" type="MeshInstance3D" parent="MaterialShowcase"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.4, 0.55, -1.7)
+mesh = SubResource("Mesh_Sphere")
+surface_material_override/0 = SubResource("Mat_Metal0")
+
+[node name="SphereSatinGold" type="MeshInstance3D" parent="MaterialShowcase"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.2, 0.55, -1.7)
+mesh = SubResource("Mesh_Sphere")
+surface_material_override/0 = SubResource("Mat_Metal1")
+
+[node name="SphereRoughMetal" type="MeshInstance3D" parent="MaterialShowcase"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0, 0.55, -1.7)
+mesh = SubResource("Mesh_Sphere")
+surface_material_override/0 = SubResource("Mat_Metal2")
+
+[node name="SphereClearcoat" type="MeshInstance3D" parent="MaterialShowcase"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.2, 0.55, -1.7)
+mesh = SubResource("Mesh_Sphere")
+surface_material_override/0 = SubResource("Mat_Clearcoat")
+
+[node name="SphereAnisotropic" type="MeshInstance3D" parent="MaterialShowcase"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.4, 0.55, -1.7)
+mesh = SubResource("Mesh_Sphere")
+surface_material_override/0 = SubResource("Mat_Aniso")
+
+[node name="GlassPane" type="MeshInstance3D" parent="MaterialShowcase"]
+transform = Transform3D(0.939693, 0, -0.34202, 0, 1, 0, 0.34202, 0, 0.939693, 2.55, 0.95, 0.45)
+mesh = SubResource("Mesh_Glass")
+surface_material_override/0 = SubResource("Mat_Glass")
+
+[node name="WaterPool" type="MeshInstance3D" parent="MaterialShowcase"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.05, 0.85)
+mesh = SubResource("Mesh_Water")
+surface_material_override/0 = SubResource("Mat_Water")
