@@ -247,7 +247,7 @@ static func build_character(extract_dir: String, slot_index: int = 0, tint_overr
 				bang_mat.shader = HAIR_SEMITRANS_SHADER
 				bang_mat.set_shader_parameter("base_map", albedo_tex)
 				bang_mat.set_shader_parameter("base_color", tint_override)
-				bang_mat.set_shader_parameter("bang_alpha", 0.36)
+				bang_mat.set_shader_parameter("bang_alpha", 0.44)
 				if h_bm:
 					bang_mat.set_shader_parameter("use_hair_brow_mask", true)
 					bang_mat.set_shader_parameter("hair_brow_mask", h_bm)
