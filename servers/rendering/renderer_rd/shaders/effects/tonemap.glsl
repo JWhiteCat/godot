@@ -253,19 +253,21 @@ vec3 tonemap_endfield(vec3 color) {
 		float sat_boost = 1.0 + d * d + d;
 		color = max(mix(vec3(Y), color, sat_boost), vec3(0.0));
 	}
-	// EndField ACES-Filmic S-curve with slightly gentler highlight shoulder to preserve chroma.
+	// EndField ACES-Filmic S-curve normalized to match Godot ACES white point while keeping
+	// a gentler highlight shoulder and highlight saturation protection for anime skin & hair.
+	const float exposure_bias = 1.62f;
 	const mat3 rrt_in = mat3(
-			0.59719, 0.07600, 0.02840,
-			0.35458, 0.90834, 0.13383,
-			0.04823, 0.01566, 0.83777);
+			0.59719f * exposure_bias, 0.07600f * exposure_bias, 0.02840f * exposure_bias,
+			0.35458f * exposure_bias, 0.90834f * exposure_bias, 0.13383f * exposure_bias,
+			0.04823f * exposure_bias, 0.01566f * exposure_bias, 0.83777f * exposure_bias);
 	const mat3 odt_out = mat3(
-			1.60475, -0.10208, -0.00327,
-			-0.53108, 1.10813, -0.07276,
-			-0.07367, -0.00605, 1.07602);
-	vec3 v = rrt_in * (color * 1.06);
-	vec3 a = v * (v + 0.0245786) - 0.000090537;
-	vec3 b = v * (0.983729 * v + 0.4329510) + 0.238081;
-	vec3 mapped = odt_out * (a / b);
+			1.60475f, -0.10208f, -0.00327f,
+			-0.53108f, 1.10813f, -0.07276f,
+			-0.07367f, -0.00605f, 1.07602f);
+	vec3 v = rrt_in * color;
+	vec3 a = v * (v + 0.0245786f) - 0.000090537f;
+	vec3 b = v * (0.983729f * v + 0.4329510f) + 0.238081f;
+	vec3 mapped = (odt_out * (a / b)) / 0.80f;
 	return clamp(mapped, vec3(0.0), vec3(params.output_max_value));
 }
 

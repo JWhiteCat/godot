@@ -3,7 +3,7 @@ shader_type spatial;
 // Uses Reversed-Z depth_test_greater (strictly closer than stored brow/eye depth) + AlphaBlend!
 // Guarantees semi-transparent bangs ONLY render where hair is physically in front of eyes/brows,
 // never bleeding through from the back of the head!
-render_mode blend_mix, cull_back, depth_draw_never, depth_test_greater, diffuse_lambert, specular_schlick_ggx;
+render_mode blend_mix, cull_back, depth_draw_never, depth_test_greater, diffuse_lambert, specular_schlick_ggx, ambient_light_disabled;
 
 #include "endfield_character_common.gdshaderinc"
 
@@ -13,7 +13,7 @@ uniform bool use_hair_brow_mask = false;
 uniform sampler2D hair_brow_mask : filter_linear_mipmap, repeat_disable;
 uniform float bang_alpha : hint_range(0.0, 1.0) = 0.42;
 uniform bool use_diff_ramp = false;
-uniform sampler2D diff_ramp_map : source_color, filter_linear, repeat_disable;
+uniform sampler2D diff_ramp_map : filter_linear, repeat_disable;
 uniform float shadow_color_brightness : hint_range(0.0, 1.5) = 0.52;
 uniform float shadow_color_saturation : hint_range(0.0, 2.5) = 1.25;
 uniform float gi_intensity : hint_range(0.0, 2.0) = 0.65;
@@ -31,7 +31,7 @@ void fragment() {
 	ROUGHNESS = 0.45;
 	METALLIC = 0.0;
 	v_shadow_albedo = ef_eval_shadow_color(tex.rgb, false, base_map, shadow_color_brightness, shadow_color_saturation);
-	EMISSION = tex.rgb * ENDFIELD_CHAR_GI * gi_intensity * 0.5;
+	EMISSION = tex.rgb * ENDFIELD_CHAR_GI * gi_intensity * 0.45;
 }
 
 void light() {
@@ -40,5 +40,5 @@ void light() {
 	float ndotl = dot(N, L) * 0.5 + 0.5;
 	float sh = LIGHT_IS_DIRECTIONAL ? min(ATTENUATION, min(ENDFIELD_SS_SHADOW.r, ENDFIELD_SS_SHADOW.g)) : ATTENUATION;
 	vec3 diff_col = ef_eval_diffuse_ramp(ALBEDO, v_shadow_albedo, ndotl * mix(0.35, 1.0, sh), use_diff_ramp, diff_ramp_map);
-	DIFFUSE_LIGHT += diff_col * LIGHT_COLOR * 0.8;
+	DIFFUSE_LIGHT += diff_col * (LIGHT_COLOR * 0.31831) * 1.05;
 }

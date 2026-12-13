@@ -47,8 +47,8 @@ static func load_studio_matcap(_extract_dir: String) -> ImageTexture:
 			var key := pow(clampf(n.dot(Vector3(0.45, 0.65, 0.60).normalized()), 0.0, 1.0), 2.2)
 			var fill := clampf(n.dot(Vector3(-0.65, 0.20, 0.73).normalized()), 0.0, 1.0)
 			var rim := pow(1.0 - nz, 3.0) * 0.14
-			var col := Color(0.38, 0.40, 0.44).lerp(Color(0.78, 0.80, 0.84), up)
-			col += Color(0.28, 0.25, 0.22) * key + Color(0.08, 0.10, 0.14) * fill + Color(0.18, 0.18, 0.20) * rim
+			var col := Color(0.56, 0.58, 0.62).lerp(Color(0.92, 0.94, 0.96), up)
+			col += Color(0.22, 0.21, 0.20) * key + Color(0.10, 0.11, 0.13) * fill + Color(0.14, 0.14, 0.16) * rim
 			img.set_pixel(x, y, Color(clampf(col.r, 0.0, 1.0), clampf(col.g, 0.0, 1.0), clampf(col.b, 0.0, 1.0), 1.0))
 	return ImageTexture.create_from_image(img)
 
@@ -179,9 +179,13 @@ static func build_character(extract_dir: String, slot_index: int = 0, tint_overr
 			"brow":
 				mat.shader = EYE_SHADER
 				albedo_tex = load_external_texture(extract_dir.path_join(String(sem.get("face_albedo", ""))))
+				mat.set_shader_parameter("is_brow", true)
 				mat.set_shader_parameter("base_map", albedo_tex)
 				mat.set_shader_parameter("parallax_scale", 0.0)
-				mat.set_shader_parameter("eye_highlight_strength", 0.1)
+				mat.set_shader_parameter("eye_highlight_strength", 0.0)
+				if skin_lut:
+					mat.set_shader_parameter("use_shadow_lut", true)
+					mat.set_shader_parameter("shadow_lut_tex", skin_lut)
 				if eye_ramp:
 					mat.set_shader_parameter("use_diff_ramp", true)
 					mat.set_shader_parameter("diff_ramp_map", eye_ramp)
@@ -269,14 +273,17 @@ static func build_character(extract_dir: String, slot_index: int = 0, tint_overr
 				var rel_alb := ""
 				var rel_mg := ""
 				var rel_nrm := ""
+				var rel_emit := ""
 				if pname == "cloth_02_coat":
 					rel_alb = String(ptex.get("texture11", {}).get("path", ""))
 					rel_mg = String(ptex.get("texture12", {}).get("path", ""))
 					rel_nrm = String(ptex.get("texture13", {}).get("path", ""))
+					rel_emit = String(ptex.get("texture14", {}).get("path", ""))
 				else:
 					rel_alb = String(ptex.get("texture10", {}).get("path", ""))
 					rel_mg = String(ptex.get("texture11", {}).get("path", ""))
 					rel_nrm = String(ptex.get("texture12", {}).get("path", ""))
+					rel_emit = String(ptex.get("texture13", {}).get("path", ""))
 				if rel_alb.is_empty():
 					rel_alb = _pick_tex_by_size(ptex, 2048, 2048, "SRGB")
 				if rel_alb.is_empty():
@@ -285,6 +292,7 @@ static func build_character(extract_dir: String, slot_index: int = 0, tint_overr
 				albedo_tex = load_external_texture(extract_dir.path_join(rel_alb))
 				var mg_tex := load_external_texture(extract_dir.path_join(rel_mg))
 				var nrm_tex := load_external_texture(extract_dir.path_join(rel_nrm))
+				var emit_tex := load_external_texture(extract_dir.path_join(rel_emit))
 				if albedo_tex:
 					mat.set_shader_parameter("base_map", albedo_tex)
 				mat.set_shader_parameter("base_color", tint_override)
@@ -294,6 +302,11 @@ static func build_character(extract_dir: String, slot_index: int = 0, tint_overr
 				if nrm_tex:
 					mat.set_shader_parameter("use_bump_map", true)
 					mat.set_shader_parameter("bump_map", nrm_tex)
+				if emit_tex:
+					mat.set_shader_parameter("use_emission", true)
+					mat.set_shader_parameter("emission_map", emit_tex)
+					mat.set_shader_parameter("emission_color", Color(1.0, 0.92, 0.85))
+					mat.set_shader_parameter("emission_brightness", 2.8)
 				if cloth_lut:
 					mat.set_shader_parameter("use_shadow_lut", true)
 					mat.set_shader_parameter("shadow_lut_tex", cloth_lut)
@@ -303,8 +316,6 @@ static func build_character(extract_dir: String, slot_index: int = 0, tint_overr
 				if cloth_spec_ramp:
 					mat.set_shader_parameter("use_spec_ramp", true)
 					mat.set_shader_parameter("spec_ramp_map", cloth_spec_ramp)
-				if pname == "cloth_04_acc_b":
-					mat.set_shader_parameter("enable_pantyhose", true)
 				mat.render_priority = 2
 				body_nodes.append(mi)
 
@@ -323,8 +334,8 @@ static func build_character(extract_dir: String, slot_index: int = 0, tint_overr
 			if albedo_tex:
 				omat.set_shader_parameter("base_map", albedo_tex)
 			omat.set_shader_parameter("base_color", tint_override)
-			omat.set_shader_parameter("outline_width", 0.35 if pshader == "face" else 0.55)
-			omat.set_shader_parameter("outline_offset_z", 0.30 if pshader == "face" else 0.12)
+			omat.set_shader_parameter("outline_width", 0.22 if pshader == "face" else 0.36)
+			omat.set_shader_parameter("outline_offset_z", 0.30 if pshader == "face" else 0.14)
 			if pshader == "hair" and hair_ramp:
 				omat.set_shader_parameter("use_diff_ramp", true)
 				omat.set_shader_parameter("diff_ramp_map", hair_ramp)

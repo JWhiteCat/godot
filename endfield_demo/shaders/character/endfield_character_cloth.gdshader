@@ -6,7 +6,7 @@ shader_type spatial;
 //   - GGX * 2D Specular Ramp (256x256) + Energy-Conserving Multi-Scatter Split-Sum IBL
 //   - Extensions: Iridescent Plastic, Pantyhose (translucent skin + anisotropic fibers),
 //     Clearcoat, 1..5-step Multi-Layer Parallax, Shell Fur, Originium Erosion, VFX Overlay, Rain/Wetness
-render_mode endfield_character, cull_disabled, depth_draw_opaque, diffuse_lambert, specular_schlick_ggx;
+render_mode endfield_character, cull_disabled, depth_draw_opaque, diffuse_lambert, specular_schlick_ggx, ambient_light_disabled;
 stencil_mode write, prepass, opaque, compare_always, 36;
 
 #include "endfield_character_common.gdshaderinc"
@@ -21,7 +21,7 @@ uniform sampler2D shadow_lut_tex : source_color, filter_linear, repeat_disable;
 uniform float shadow_color_brightness : hint_range(0.0, 1.5) = 0.5;
 uniform float shadow_color_saturation : hint_range(0.0, 2.5) = 1.2;
 uniform bool use_diff_ramp = false;
-uniform sampler2D diff_ramp_map : source_color, filter_linear, repeat_disable;
+uniform sampler2D diff_ramp_map : filter_linear, repeat_disable;
 
 group_uniforms PBR_MetallicGloss_And_Normal;
 uniform bool use_metallic_gloss_map = false;
@@ -33,7 +33,7 @@ uniform bool use_bump_map = false;
 uniform sampler2D bump_map : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform float bump_scale : hint_range(0.0, 2.0) = 1.0;
 uniform bool use_spec_ramp = false;
-uniform sampler2D spec_ramp_map : source_color, filter_linear, repeat_disable;
+uniform sampler2D spec_ramp_map : filter_linear, repeat_disable;
 uniform bool use_emission = false;
 uniform sampler2D emission_map : source_color, filter_linear_mipmap, repeat_enable;
 uniform vec4 emission_color : source_color = vec4(0.0, 0.0, 0.0, 1.0);
@@ -189,7 +189,7 @@ void fragment() {
 		emit_col += vfx_fresnel_color.rgb * pow(1.0 - ndotv, vfx_fresnel_power) * vfx_intensity;
 	}
 
-	vec3 diff_gi = col * (1.0 - met * 0.85) * char_gi * 0.36 * ao_m;
+	vec3 diff_gi = col * (1.0 - met * 0.85) * char_gi * 0.34 * mix(0.65, 1.0, ao_m);
 	EMISSION = diff_gi + env_spec * ao_m + emit_col + erosion_emit + parallax_add * 0.35;
 }
 
@@ -206,10 +206,10 @@ void light() {
 
 	// Diffuse: 3D Shadow LUT + Luminance-Preserving Diffuse Ramp
 	float ndotl_half = dot(N, L) * 0.5 + 0.5;
-	float shaded_t = ndotl_half * mix(0.25, 1.0, shadow_term) * mix(0.65, 1.0, v_ao_mask);
+	float shaded_t = ndotl_half * mix(0.32, 1.0, shadow_term) * mix(0.70, 1.0, v_ao_mask);
 	vec3 diff_col = ef_eval_diffuse_ramp(ALBEDO, v_shadow_albedo, shaded_t, use_diff_ramp, diff_ramp_map);
 	diff_col *= (1.0 - v_metallic_eff * 0.85);
-	DIFFUSE_LIGHT += ef_highlight_sat_protect(diff_col * LIGHT_COLOR * (LIGHT_IS_DIRECTIONAL ? 0.88 : ATTENUATION * 0.95), highlight_sat_strength);
+	DIFFUSE_LIGHT += ef_highlight_sat_protect(diff_col * (LIGHT_COLOR * 0.31831) * (LIGHT_IS_DIRECTIONAL ? 1.05 : ATTENUATION * 1.0), highlight_sat_strength);
 
 	// Specular: GGX * 2D Specular Ramp (with Iridescent NdotV^2 U remap!)
 	float ndoth = max(dot(N, H), 0.0);
@@ -249,5 +249,5 @@ void light() {
 		spec_col += clearcoat_color.rgb * ef_ggx_d(ndoth, cc_r) * 0.09 * clearcoat_mask;
 	}
 
-	SPECULAR_LIGHT += ef_highlight_sat_protect(spec_col * ndotl * shadow_term * LIGHT_COLOR, highlight_sat_strength);
+	SPECULAR_LIGHT += ef_highlight_sat_protect(spec_col * ndotl * shadow_term * (LIGHT_COLOR * 0.31831), highlight_sat_strength);
 }

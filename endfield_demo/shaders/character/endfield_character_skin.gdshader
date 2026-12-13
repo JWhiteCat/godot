@@ -3,7 +3,7 @@ shader_type spatial;
 // Writes Stencil = 36 (0x24 = 0x20 | 0x04) in Pre-Z/GBuffer, skips Deferred Lighting,
 // shades in ForwardCharacterOnly with 64-tap PCSS self-shadow, 3-channel Face SDF,
 // view-linked highlight map, skin rim falloff, 3D Shadow LUT, and Studio/Lumen GI.
-render_mode endfield_character, cull_back, depth_draw_opaque, diffuse_lambert, specular_schlick_ggx;
+render_mode endfield_character, cull_back, depth_draw_opaque, diffuse_lambert, specular_schlick_ggx, ambient_light_disabled;
 stencil_mode write, prepass, opaque, compare_always, 36;
 
 #include "endfield_character_common.gdshaderinc"
@@ -16,7 +16,7 @@ uniform sampler2D shadow_lut_tex : source_color, filter_linear, repeat_disable;
 uniform float shadow_color_brightness : hint_range(0.0, 1.5) = 0.55;
 uniform float shadow_color_saturation : hint_range(0.0, 2.5) = 1.2;
 uniform bool use_diff_ramp = false;
-uniform sampler2D diff_ramp_map : source_color, filter_linear, repeat_disable;
+uniform sampler2D diff_ramp_map : filter_linear, repeat_disable;
 
 group_uniforms PBR_And_Normal;
 uniform bool use_bump_map = false;
@@ -99,11 +99,12 @@ void fragment() {
 	vec3 rim_v = normalize(VIEW);
 	vec3 n_v = normalize(NORMAL);
 	float ndotv = clamp(dot(n_v, rim_v), 0.0, 1.0);
-	float rim_falloff = (1.0 - clamp(ndotv * 0.85 + 0.15, 0.0, 1.0)) * skin_rim_scale * (use_sdf_lightmap ? v_sdf_mask_val.r : 0.6);
+	float rim_falloff = (1.0 - clamp(ndotv * 0.85 + 0.15, 0.0, 1.0)) * skin_rim_scale * (use_sdf_lightmap ? v_sdf_mask_val.r : 0.45);
 
 	// Subtle wet skin specular IBL reflection boost
 	vec3 wet_ibl = ef_multiscatter_ibl(vec3(0.04), v_roughness_eff, ndotv, char_gi * 1.4) * v_wetness * 0.85;
-	EMISSION = mix(col * char_gi * 0.55, sdf_rim_color.rgb * (col + 0.25), clamp(rim_falloff, 0.0, 0.55)) + wet_ibl;
+	// Luminous porcelain anime skin ambient fill exclusively from EndField Character GI
+	EMISSION = mix(col * char_gi * 0.36, sdf_rim_color.rgb * (col + 0.15), clamp(rim_falloff, 0.0, 0.25)) + wet_ibl;
 }
 
 void light() {
@@ -117,12 +118,12 @@ void light() {
 	if (LIGHT_IS_DIRECTIONAL) {
 		float char_sh = ENDFIELD_SS_SHADOW.g;
 		// Face FlatSHMask (sdf_mask.b) suppresses harsh nose/bang self-shadow on face core
-		float flat_sh = use_sdf_lightmap ? v_sdf_mask_val.b : 0.0;
-		char_sh = mix(char_sh, 1.0, flat_sh * 0.85);
+		float flat_sh = use_sdf_lightmap ? max(v_sdf_mask_val.b, 0.72) : 0.0;
+		char_sh = mix(char_sh, 1.0, flat_sh);
 		shadow_term = min(ATTENUATION, min(ENDFIELD_SS_SHADOW.r, char_sh));
 	}
 
-	float lit_factor = dot(N, L) * 0.5 + 0.5;
+	float lit_factor = clamp(dot(N, L) * 0.45 + 0.58, 0.0, 1.0);
 	float sdf_rim = 0.0;
 
 	if (use_sdf_lightmap && LIGHT_IS_DIRECTIONAL) {
@@ -140,16 +141,17 @@ void light() {
 		// R+G dual-channel averaged SDF threshold + smooth back-light XZ transition
 		float sdf_thresh = 0.5 * (sdf_sample.r + sdf_sample.g);
 		float angle_norm = acos(clamp(f_dot_l, -1.0, 1.0)) / 3.14159265;
-		float sdf_lit = smoothstep(sdf_thresh - 0.04, sdf_thresh + 0.04, 1.0 - angle_norm);
-		// Blend SDF with standard lighting via sdf_mask.g
-		lit_factor = mix(lit_factor, sdf_lit, v_sdf_mask_val.g);
+		float sdf_lit = smoothstep(sdf_thresh - 0.08, sdf_thresh + 0.08, 1.0 - angle_norm);
+		// Blend SDF softly with smooth anime face wrap lighting via sdf_mask.g
+		lit_factor = mix(lit_factor, sdf_lit, v_sdf_mask_val.g * 0.65);
 		// B channel 2D stylized face rim
 		sdf_rim = sdf_sample.b * v_sdf_mask_val.r * clamp(1.0 - f_dot_l, 0.0, 1.0);
 	}
 
-	float shaded_t = lit_factor * mix(0.25, 1.0, shadow_term);
+	float shaded_t = lit_factor * mix(0.32, 1.0, shadow_term);
 	vec3 diff_col = ef_eval_diffuse_ramp(ALBEDO, v_shadow_albedo, shaded_t, use_diff_ramp, diff_ramp_map);
-	vec3 direct_diff = diff_col * LIGHT_COLOR * (LIGHT_IS_DIRECTIONAL ? 0.85 : ATTENUATION * 0.9);
+	// Godot 4 LIGHT_COLOR already includes * PI, so divide by PI (0.31831) for physically accurate exposure!
+	vec3 direct_diff = diff_col * (LIGHT_COLOR * 0.31831) * (LIGHT_IS_DIRECTIONAL ? 0.92 : ATTENUATION * 0.95);
 
 	// GGX Specular + optional 2D SpecRamp + View-linked Face Highlight
 	float ndoth = max(dot(N, H), 0.0);
@@ -167,5 +169,5 @@ void light() {
 	vec3 rim_add = sdf_rim_color.rgb * sdf_rim * LIGHT_COLOR * 0.4;
 	vec3 total_diff = ef_highlight_sat_protect(direct_diff + rim_add, highlight_sat_strength);
 	DIFFUSE_LIGHT += total_diff;
-	SPECULAR_LIGHT += spec_col * LIGHT_COLOR;
+	SPECULAR_LIGHT += spec_col * (LIGHT_COLOR * 0.31831);
 }

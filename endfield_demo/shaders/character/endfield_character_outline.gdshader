@@ -6,14 +6,14 @@ shader_type spatial;
 // - Perspective-accurate _OutlineOffsetZ pushback preventing nose/lip self-intersection
 // - Full Lit Shading: derives tint from albedo (_OutlineColorBrightness/_Saturation), samples
 //   ENDFIELD_GBUFFER_NORMAL + ENDFIELD_CHAR_GI + ENDFIELD_SS_SHADOW + Diffuse Ramp + Point Lights!
-render_mode cull_front, depth_draw_opaque, diffuse_lambert, specular_disabled;
+render_mode cull_front, depth_draw_opaque, diffuse_lambert, specular_disabled, ambient_light_disabled;
 
 #include "endfield_character_common.gdshaderinc"
 
 uniform vec4 base_color : source_color = vec4(1.0);
 uniform sampler2D base_map : source_color, filter_linear_mipmap, repeat_enable;
 uniform bool use_diff_ramp = false;
-uniform sampler2D diff_ramp_map : source_color, filter_linear, repeat_disable;
+uniform sampler2D diff_ramp_map : filter_linear, repeat_disable;
 uniform float outline_width : hint_range(0.0, 4.0) = 0.55;
 uniform float outline_offset_z : hint_range(0.0, 2.0) = 0.15;
 uniform float outline_color_brightness : hint_range(0.0, 1.5) = 0.35;
@@ -89,5 +89,5 @@ void light() {
 	float sh = LIGHT_IS_DIRECTIONAL ? min(ATTENUATION, min(ENDFIELD_SS_SHADOW.r, ENDFIELD_SS_SHADOW.g)) : ATTENUATION;
 	float ndotl = dot(N, L) * 0.5 + 0.5;
 	vec3 lit = ef_eval_diffuse_ramp(v_outline_tint, v_outline_tint * 0.55, ndotl * mix(0.35, 1.0, sh), use_diff_ramp, diff_ramp_map);
-	DIFFUSE_LIGHT += lit * LIGHT_COLOR * (LIGHT_IS_DIRECTIONAL ? 0.8 : ATTENUATION);
+	DIFFUSE_LIGHT += lit * (LIGHT_COLOR * 0.31831) * (LIGHT_IS_DIRECTIONAL ? 0.95 : ATTENUATION);
 }

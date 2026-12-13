@@ -53,21 +53,24 @@ vec3 ef_eval_shadow_color(vec3 albedo_linear, bool use_lut, sampler2D shadow_lut
 	return ef_hsv_to_rgb(hsv);
 }
 
-// 2. Luminance-Preserving Diffuse Ramp (256x1 _DiffRampMap: RGB = SSS/tint band, A = transition weight)
+// 2. EndField Diffuse Ramp (256x1 _DiffRampMap, linear UNORM):
+//    - Skin/Hair/Eye ramps start at RGB=(0,0,0) in shadow, transition R>G>B at terminator (warm SSS scatter),
+//      and reach (1,1,1) in full light -> mix(shadow_albedo, lit_albedo, ramp.rgb) preserves luminous 3D-LUT shadows!
+//    - Cloth ramps carry a subtle cool shadow tint at x=0 and transition via ramp.a.
 vec3 ef_eval_diffuse_ramp(vec3 lit_albedo, vec3 shadow_albedo, float ndotl_shadowed, bool use_ramp, sampler2D diff_ramp) {
 	float t = clamp(ndotl_shadowed, 0.0, 1.0);
 	if (!use_ramp) {
-		float band = smoothstep(0.45, 0.55, t);
+		float band = smoothstep(0.42, 0.58, t);
 		return mix(shadow_albedo, lit_albedo, band);
 	}
 	vec4 ramp = texture(diff_ramp, vec2(clamp(t, 0.002, 0.998), 0.5));
-	vec3 base_mix = mix(shadow_albedo, lit_albedo, ramp.a);
-	vec3 tinted = base_mix * ramp.rgb;
-	float y_before = ef_luma(base_mix);
-	float y_after = ef_luma(tinted);
-	// Luminance preservation clamp(Y_before / Y_after, 0.0, 1.5)
-	float norm_k = clamp(y_before / max(y_after, 1e-4), 0.0, 1.5);
-	return tinted * norm_k;
+	float shadow_edge = texture(diff_ramp, vec2(0.01, 0.5)).r;
+	// Zero-based SSS ramp (Skin/Hair/Eye): per-channel RGB interpolation produces warm peach/crimson SSS terminator!
+	vec3 sss_mix = mix(shadow_albedo, lit_albedo, clamp(ramp.rgb, vec3(0.0), vec3(1.0)));
+	// Tinted ramp (Cloth): blend cool shadow tint softly with shadow_albedo -> lit_albedo via ramp.a
+	vec3 cloth_shadow = shadow_albedo * mix(vec3(0.85), clamp(ramp.rgb * 1.8, vec3(0.45), vec3(1.25)), 0.45);
+	vec3 cloth_mix = mix(cloth_shadow, lit_albedo, clamp(ramp.a, 0.0, 1.0));
+	return mix(sss_mix, cloth_mix, smoothstep(0.05, 0.25, shadow_edge));
 }
 
 // 3. Energy-Conserving Multi-Scatter Split-Sum IBL (Lazarov/Hill DFG + Fdez-Aguera)

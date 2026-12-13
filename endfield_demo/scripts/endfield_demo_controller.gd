@@ -31,8 +31,8 @@ var outlines_enabled: bool = true
 var semitrans_bangs_enabled: bool = true
 var rotate_light: bool = false
 var endfield_tonemap: bool = true
-var light_yaw: float = 0.55
-var light_pitch: float = -0.42
+var light_yaw: float = 0.12
+var light_pitch: float = -0.56
 var cam_preset: int = 0
 var pass_breakdown_step: int = 0 # 0 = Full render, 1..6 = step-by-step character pass progression
 
@@ -146,8 +146,8 @@ func _setup_camera_and_lights() -> void:
 	add_child(camera)
 
 	sun_light = DirectionalLight3D.new()
-	sun_light.light_energy = 1.85
-	sun_light.light_color = Color(1.0, 0.96, 0.92)
+	sun_light.light_energy = 1.25
+	sun_light.light_color = Color(1.0, 0.98, 0.96)
 	sun_light.shadow_enabled = true
 	sun_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	sun_light.directional_shadow_max_distance = 65.0
@@ -189,9 +189,9 @@ func _build_studio_scene() -> void:
 	plane.size = Vector2(28, 28)
 	floor_mi.mesh = plane
 	var fmat := StandardMaterial3D.new()
-	fmat.albedo_color = Color(0.76, 0.78, 0.80)
-	fmat.roughness = 0.58
-	fmat.metallic = 0.05
+	fmat.albedo_color = Color(0.46, 0.48, 0.51)
+	fmat.roughness = 0.62
+	fmat.metallic = 0.04
 	floor_mi.material_override = fmat
 	studio_root.add_child(floor_mi)
 
@@ -202,8 +202,8 @@ func _build_studio_scene() -> void:
 	back_wall.mesh = wall_mesh
 	back_wall.position = Vector3(0.0, 5.0, -4.5)
 	var wmat := StandardMaterial3D.new()
-	wmat.albedo_color = Color(0.80, 0.82, 0.84)
-	wmat.roughness = 0.72
+	wmat.albedo_color = Color(0.46, 0.48, 0.51)
+	wmat.roughness = 0.78
 	back_wall.material_override = wmat
 	studio_root.add_child(back_wall)
 
@@ -216,7 +216,7 @@ func _build_studio_scene() -> void:
 	ymat.albedo_color = Color(0.95, 0.88, 0.08)
 	ymat.emission_enabled = true
 	ymat.emission = Color(0.95, 0.88, 0.08)
-	ymat.emission_energy_multiplier = 0.35
+	ymat.emission_energy_multiplier = 0.10
 	yellow_stripe.material_override = ymat
 	studio_root.add_child(yellow_stripe)
 

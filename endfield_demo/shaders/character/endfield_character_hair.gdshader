@@ -9,7 +9,7 @@ shader_type spatial;
 //   On Brow/Eye pixels (Stencil=52 -> 52 & 0x10 = 16): (36 & 0x10 = 0) >= 16 FAILS,
 //   so opaque hair automatically yields to brows/eyes! Step 4 semi-transparent bangs then
 //   redraws bangs with depth_test_greater + blend_mix for seamless zero-artifact transparency!
-render_mode endfield_character, endfield_hair, cull_back, depth_draw_opaque, diffuse_lambert, specular_schlick_ggx;
+render_mode endfield_character, endfield_hair, cull_back, depth_draw_opaque, diffuse_lambert, specular_schlick_ggx, ambient_light_disabled;
 stencil_mode read, write, prepass, opaque, compare_greater_or_equal, 36, read_mask 16, write_mask 239;
 
 #include "endfield_character_common.gdshaderinc"
@@ -24,7 +24,7 @@ uniform sampler2D shadow_lut_tex : source_color, filter_linear, repeat_disable;
 uniform float shadow_color_brightness : hint_range(0.0, 1.5) = 0.5;
 uniform float shadow_color_saturation : hint_range(0.0, 2.5) = 1.25;
 uniform bool use_diff_ramp = false;
-uniform sampler2D diff_ramp_map : source_color, filter_linear, repeat_disable;
+uniform sampler2D diff_ramp_map : filter_linear, repeat_disable;
 
 group_uniforms Split_Normal_And_PBR;
 uniform bool use_split_normal = false;
@@ -38,7 +38,7 @@ uniform float specular_scale : hint_range(0.0, 2.0) = 1.0;
 
 group_uniforms Kajiya_Kay_Angel_Ring;
 uniform bool use_spec_ramp = false;
-uniform sampler2D spec_ramp_map : source_color, filter_linear, repeat_disable;
+uniform sampler2D spec_ramp_map : filter_linear, repeat_disable;
 uniform float anisotropy_shift_1 : hint_range(-1.0, 1.0) = 0.35;
 uniform float anisotropy_dir_x : hint_range(-1.0, 1.0) = 0.0;
 uniform float anisotropy_intensity : hint_range(0.0, 3.0) = 1.15;
@@ -133,11 +133,8 @@ void fragment() {
 		v_line_mask = 0.5 + 0.5 * sin(UV.x * 240.0 + sin(UV.y * 12.0) * 2.0);
 	}
 
-	// Modulate diffuse brightness & saturation slightly along hair stroke lines
-	vec3 hsv = ef_rgb_to_hsv(max(col, vec3(1e-4)));
-	hsv.y = clamp(hsv.y * mix(1.0, line_saturation, v_line_mask * line_intensity * 0.35), 0.0, 1.0);
-	hsv.z *= mix(1.0 - 0.1 * line_intensity, 1.0 + 0.14 * line_intensity, v_line_mask);
-	col = ef_hsv_to_rgb(hsv);
+	// Modulate diffuse brightness gently along hair stroke lines (avoid hue/greenish drift)
+	col *= mix(1.0 - 0.06 * line_intensity, 1.0 + 0.10 * line_intensity, v_line_mask);
 
 	v_shadow_albedo = ef_eval_shadow_color(col, use_shadow_lut, shadow_lut_tex, shadow_color_brightness, shadow_color_saturation);
 
@@ -149,11 +146,11 @@ void fragment() {
 	// Screen-Space Depth-Offset Hair Rim (ENDFIELD_DEPTH_RIM) + Fresnel Back Rim + Character GI
 	vec3 V = normalize(VIEW);
 	float ndotv = clamp(dot(n_diff_v, V), 0.0, 1.0);
-	float fresnel_rim = pow(1.0 - ndotv, 4.0) * 0.45;
+	float fresnel_rim = pow(1.0 - ndotv, 4.0) * 0.35;
 	float depth_rim = ENDFIELD_DEPTH_RIM * depth_rim_intensity;
 	vec3 char_gi = ENDFIELD_CHAR_GI * gi_intensity;
-	vec3 rim_total = depth_rim_color.rgb * (depth_rim + fresnel_rim) * mix(vec3(1.0), col * 1.5, 0.45);
-	EMISSION = col * char_gi * 0.5 * mg_ao + rim_total;
+	vec3 rim_total = depth_rim_color.rgb * (depth_rim + fresnel_rim) * mix(vec3(1.0), col * 1.4, 0.55);
+	EMISSION = col * char_gi * 0.48 * mix(0.72, 1.0, mg_ao) + rim_total;
 }
 
 void light() {
@@ -168,31 +165,29 @@ void light() {
 		shadow_term = min(ATTENUATION, min(ENDFIELD_SS_SHADOW.r, ENDFIELD_SS_SHADOW.g));
 	}
 
-	// Smooth diffuse shading using smooth RG normal
-	float ndotl = dot(N_diff, L) * 0.5 + 0.5;
-	float shaded_t = ndotl * mix(0.28, 1.0, shadow_term) * mix(0.7, 1.0, v_ao_mask);
+	// Smooth diffuse shading using smooth RG normal (divide LIGHT_COLOR by PI per Godot 4 PBR convention)
+	float ndotl = clamp(dot(N_diff, L) * 0.45 + 0.58, 0.0, 1.0);
+	float shaded_t = ndotl * mix(0.42, 1.0, shadow_term) * mix(0.82, 1.0, v_ao_mask);
 	vec3 diff_col = ef_eval_diffuse_ramp(ALBEDO, v_shadow_albedo, shaded_t, use_diff_ramp, diff_ramp_map);
-	DIFFUSE_LIGHT += ef_highlight_sat_protect(diff_col * LIGHT_COLOR * (LIGHT_IS_DIRECTIONAL ? 0.85 : ATTENUATION * 0.9), 0.75);
+	DIFFUSE_LIGHT += ef_highlight_sat_protect(diff_col * (LIGHT_COLOR * 0.31831) * (LIGHT_IS_DIRECTIONAL ? 1.15 : ATTENUATION * 1.05), 0.55);
 
 	// Dual-Lobe Kajiya-Kay Anisotropic Angel Ring using high-freq BA normal
 	vec3 strand_t = normalize(mix(v_binormal_view, v_tangent_view, anisotropy_dir_x * 0.5));
 	float shift_noise = (v_line_mask - 0.5) * 0.25;
 
-	// Primary Lobe T1: sin(T1, H)^200 + horizontal view fade + 2D hair_spec_ramp
+	// Primary Lobe T1: crisp bright strand highlight matching EndField scarlet hair
 	vec3 T1 = normalize(strand_t + N_spec * (anisotropy_shift_1 + shift_noise));
 	float t1_dot_h = dot(T1, H);
 	float sin_t1_h = sqrt(max(1.0 - t1_dot_h * t1_dot_h, 0.0));
-	float kajiya_1 = pow(sin_t1_h, 200.0);
+	float kajiya_1 = pow(sin_t1_h, 140.0);
 
 	// Horizontal view attenuation pow(saturate(Nspec.xz . V.xz), EdgeFade)
 	float horiz_fade = pow(clamp(dot(normalize(N_spec.xz + vec2(1e-5)), normalize(V.xz + vec2(1e-5))), 0.0, 1.0), anisotropy_edge_fade);
 	float spec_u = clamp(kajiya_1 * horiz_fade * 2.5, 0.0, 1.0);
-	vec3 lobe1_col = vec3(kajiya_1 * horiz_fade);
+	vec3 lobe1_col = mix(ALBEDO, vec3(1.0), 0.65) * kajiya_1 * horiz_fade * 1.65;
 	if (use_spec_ramp) {
 		vec3 ramp_c = texture(spec_ramp_map, vec2(clamp(spec_u, 0.002, 0.998), 0.35)).rgb;
-		lobe1_col = ramp_c * kajiya_1 * horiz_fade * 2.2;
-	} else {
-		lobe1_col = mix(ALBEDO, vec3(1.0), 0.55) * kajiya_1 * horiz_fade * 1.8;
+		lobe1_col = mix(lobe1_col, mix(ALBEDO, vec3(1.0), 0.72) * ramp_c * kajiya_1 * horiz_fade * 2.0, 0.65);
 	}
 
 	// Secondary Lobe T2: independent offset + independent tint _AnisotropyColor2
@@ -203,6 +198,6 @@ void light() {
 	vec3 lobe2_col = anisotropy_color_2.rgb * kajiya_2 * 0.85;
 
 	float ndotl_mask = smoothstep(-0.15, 0.25, dot(N_diff, L)) * mix(0.25, 1.0, shadow_term);
-	vec3 spec_total = (lobe1_col + lobe2_col) * anisotropy_intensity * (0.65 + 0.55 * v_line_mask) * ndotl_mask * LIGHT_COLOR;
+	vec3 spec_total = (lobe1_col + lobe2_col) * anisotropy_intensity * (0.65 + 0.55 * v_line_mask) * ndotl_mask * (LIGHT_COLOR * 0.31831);
 	SPECULAR_LIGHT += ef_highlight_sat_protect(spec_total, 0.85);
 }

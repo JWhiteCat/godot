@@ -19,6 +19,7 @@ import json
 import math
 import os
 import struct
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -427,6 +428,7 @@ def extract_frame2697(rd, rdc_path: Path, out_dir: Path):
     refs_dir.mkdir(parents=True, exist_ok=True)
 
     saved_tex_cache: Dict[int, str] = {}
+    srgb_png_paths = set()
     manifest_parts = []
 
     for p in parts:
@@ -469,6 +471,8 @@ def extract_frame2697(rd, rdc_path: Path, out_dir: Path):
                 ok = save_texture_png(rd, ctrl, tid, textures_dir / fname)
                 if ok:
                     saved_tex_cache[tid_int] = f"textures/{fname}"
+                    if "SRGB" in t.format.Name():
+                        srgb_png_paths.add(str(textures_dir / fname))
             if tid_int in saved_tex_cache:
                 slot = ps_ref.readOnlyResources[u.access.index].name if (ps_ref and u.access.index < len(ps_ref.readOnlyResources)) else f"t{u.access.index}"
                 part_textures[slot] = {
@@ -590,6 +594,27 @@ def extract_frame2697(rd, rdc_path: Path, out_dir: Path):
     }
     manifest_path = out_dir / "manifest.json"
     manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+
+    # RenderDoc SaveTexture(PNG) on BC7_SRGB / R8G8B8A8_SRGB writes already-linearized values [0..1]
+    # into 8-bit PNG. Re-encode RGB channels Linear -> exact IEC 61966-2-1 sRGB so Godot's :source_color
+    # decodes back to the exact GPU linear albedo/LUT values with zero double-gamma!
+    if srgb_png_paths:
+        conv_code = (
+            "import sys, numpy as np; from PIL import Image\n"
+            "for p in sys.argv[1:]:\n"
+            "    im = Image.open(p)\n"
+            "    arr = np.array(im, dtype=np.float32) / 255.0\n"
+            "    rgb = arr[..., :3]\n"
+            "    srgb = np.where(rgb <= 0.0031308, rgb * 12.92, 1.055 * np.power(np.clip(rgb, 1e-7, 1.0), 1.0 / 2.4) - 0.055)\n"
+            "    arr[..., :3] = np.clip(srgb, 0.0, 1.0)\n"
+            "    Image.fromarray((arr * 255.0 + 0.5).astype(np.uint8), mode=im.mode).save(p)\n"
+        )
+        try:
+            subprocess.run(["py", "-3.14", "-c", conv_code, *sorted(srgb_png_paths)], check=True)
+            print(f"==> Re-encoded {len(srgb_png_paths)} SRGB textures from RenderDoc linear PNG -> IEC sRGB")
+        except Exception as e:
+            print(f"  [warn] SRGB re-encode skipped ({e})")
+
     print(f"==> Extracted {len(manifest_parts)} meshes, {len(saved_tex_cache)} unique textures, {len(ref_outputs)} ref passes -> {manifest_path}")
 
     ctrl.Shutdown()
