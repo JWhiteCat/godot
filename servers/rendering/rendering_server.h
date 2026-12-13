@@ -687,6 +687,12 @@ public:
 	virtual void environment_set_lumen_gi(RID p_env, bool p_enable, RSE::EnvironmentLumenTracingMode p_tracing_mode, RSE::EnvironmentLumenQuality p_quality, RSE::EnvironmentLumenFinalGatherMethod p_gather_method, float p_energy, bool p_sky_light, bool p_short_range_ao, bool p_screen_traces, bool p_radiosity, bool p_radiance_cache) = 0;
 	virtual void environment_set_lumen_reflections(RID p_env, bool p_enable, RSE::EnvironmentLumenReflectionLightingMode p_lighting_mode, int p_max_bounces, int p_refraction_max_bounces, bool p_far_field, bool p_heightfield) = 0;
 
+	virtual void environment_set_endfield(RID p_env, bool p_enable, int p_gi_mode, RID p_studio_matcap, float p_gi_sat_clamp, float p_char_shadow_pcss_radius, float p_char_shadow_bias, float p_capsule_shadow_intensity) = 0;
+	virtual void environment_set_endfield_weather(RID p_env, float p_rain_intensity, float p_wet_height, float p_screen_rain_drops, float p_highlight_sat_protect, float p_sharpen_strength) = 0;
+	virtual void endfield_set_character_slot(int p_slot, bool p_active, const AABB &p_bounds, const Vector3 &p_light_dir, float p_bias) = 0;
+	virtual void endfield_set_capsule_shadows(const PackedVector4Array &p_capsules) = 0;
+	virtual void endfield_set_character_positions(const PackedVector3Array &p_positions) = 0;
+
 	virtual void environment_set_fog(RID p_env, bool p_enable, const Color &p_light_color, float p_light_energy, float p_sun_scatter, float p_density, float p_height, float p_height_density, float p_aerial_perspective, float p_sky_affect, RSE::EnvironmentFogMode p_mode = RSE::EnvironmentFogMode::ENV_FOG_MODE_EXPONENTIAL) = 0;
 	virtual void environment_set_fog_depth(RID p_env, float p_curve, float p_begin, float p_end) = 0;
 

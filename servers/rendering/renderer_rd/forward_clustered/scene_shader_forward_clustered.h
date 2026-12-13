@@ -101,6 +101,7 @@ public:
 		PIPELINE_COLOR_PASS_FLAG_MOTION_VECTORS = 1 << 4,
 		PIPELINE_COLOR_PASS_FLAG_OPTIONS = 5,
 		PIPELINE_COLOR_PASS_FLAG_COMBINATIONS = 1 << PIPELINE_COLOR_PASS_FLAG_OPTIONS,
+		PIPELINE_COLOR_PASS_FLAG_ENDFIELD_SKIP_CHAR = 1 << 7,
 	};
 
 	struct ShaderSpecialization {
@@ -160,6 +161,8 @@ public:
 			DEPTH_TEST_DISABLED,
 			DEPTH_TEST_ENABLED,
 			DEPTH_TEST_ENABLED_INVERTED,
+			DEPTH_TEST_GREATER,
+			DEPTH_TEST_EQUAL,
 		};
 
 		enum CullVariant {
@@ -180,6 +183,8 @@ public:
 			STENCIL_FLAG_READ = 1,
 			STENCIL_FLAG_WRITE = 2,
 			STENCIL_FLAG_WRITE_DEPTH_FAIL = 4,
+			STENCIL_FLAG_PREPASS = 8,
+			STENCIL_FLAG_OPAQUE = 16,
 		};
 
 		enum StencilCompare {
@@ -241,11 +246,15 @@ public:
 		int blend_mode = BLEND_MODE_MIX;
 		int depth_test_disabledi = 0;
 		int depth_test_invertedi = 0;
+		int depth_test_greateri = 0;
+		int depth_test_equali = 0;
 		int alpha_antialiasing_mode = ALPHA_ANTIALIASING_OFF;
 
 		bool uses_point_size = false;
 		bool deferred_compatible = false;
 		bool lumen_gbuffer_capable = false;
+		bool endfield_character = false;
+		bool endfield_hair = false;
 		bool uses_alpha = false;
 		bool uses_blend_alpha = false;
 		bool uses_alpha_clip = false;
@@ -282,6 +291,8 @@ public:
 		uint32_t stencil_flags = 0;
 		StencilCompare stencil_compare = STENCIL_COMPARE_LESS;
 		uint32_t stencil_reference = 0;
+		uint32_t stencil_read_mask = 255;
+		uint32_t stencil_write_mask = 255;
 
 		uint64_t last_pass = 0;
 		uint32_t index = 0;
@@ -292,13 +303,13 @@ public:
 			bool has_blend_alpha = uses_blend_alpha;
 			bool has_alpha = has_base_alpha || has_blend_alpha;
 			bool no_depth_draw = depth_draw == DEPTH_DRAW_DISABLED;
-			bool no_depth_test = depth_test != DEPTH_TEST_ENABLED;
+			bool no_depth_test = (depth_test != DEPTH_TEST_ENABLED && depth_test != DEPTH_TEST_EQUAL);
 			return has_alpha || has_read_screen_alpha || no_depth_draw || no_depth_test;
 		}
 
 		_FORCE_INLINE_ bool uses_depth_in_alpha_pass() const {
 			bool no_depth_draw = depth_draw == DEPTH_DRAW_DISABLED;
-			bool no_depth_test = depth_test != DEPTH_TEST_ENABLED;
+			bool no_depth_test = (depth_test != DEPTH_TEST_ENABLED && depth_test != DEPTH_TEST_EQUAL);
 			return (uses_depth_prepass_alpha || uses_alpha_antialiasing) && !(no_depth_draw || no_depth_test);
 		}
 

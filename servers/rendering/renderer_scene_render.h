@@ -285,6 +285,39 @@ public:
 	bool environment_get_lumen_far_field_enabled(RID p_env) const;
 	bool environment_get_lumen_heightfield_enabled(RID p_env) const;
 
+	// EndField HGRP
+	struct EndFieldCharacterSlot {
+		bool active = false;
+		AABB bounds = AABB(Vector3(-0.6, 0.0, -0.6), Vector3(1.2, 1.8, 1.2));
+		Vector3 light_dir = Vector3(0.4, -0.6, 0.7).normalized();
+		float bias = 0.0015f;
+	};
+	struct EndFieldRuntimeState {
+		static constexpr int MAX_CHARACTER_SLOTS = 4;
+		static constexpr int MAX_CAPSULES = 64;
+		EndFieldCharacterSlot slots[MAX_CHARACTER_SLOTS];
+		PackedVector4Array capsules; // Pairs of (posA.xyz, radius), (posB.xyz, strength)
+		PackedVector3Array character_positions;
+	} endfield_runtime_state;
+
+	void environment_set_endfield(RID p_env, bool p_enable, int p_gi_mode, RID p_studio_matcap, float p_gi_sat_clamp, float p_char_shadow_pcss_radius, float p_char_shadow_bias, float p_capsule_shadow_intensity);
+	void environment_set_endfield_weather(RID p_env, float p_rain_intensity, float p_wet_height, float p_screen_rain_drops, float p_highlight_sat_protect, float p_sharpen_strength);
+	bool environment_get_endfield_enabled(RID p_env) const;
+	int environment_get_endfield_gi_mode(RID p_env) const;
+	RID environment_get_endfield_studio_matcap(RID p_env) const;
+	float environment_get_endfield_gi_sat_clamp(RID p_env) const;
+	float environment_get_endfield_char_shadow_pcss_radius(RID p_env) const;
+	float environment_get_endfield_char_shadow_bias(RID p_env) const;
+	float environment_get_endfield_capsule_shadow_intensity(RID p_env) const;
+	float environment_get_endfield_rain_intensity(RID p_env) const;
+	float environment_get_endfield_wet_height(RID p_env) const;
+	float environment_get_endfield_screen_rain_drops(RID p_env) const;
+	float environment_get_endfield_highlight_sat_protect(RID p_env) const;
+	float environment_get_endfield_sharpen_strength(RID p_env) const;
+	void endfield_set_character_slot(int p_slot, bool p_active, const AABB &p_bounds, const Vector3 &p_light_dir, float p_bias);
+	void endfield_set_capsule_shadows(const PackedVector4Array &p_capsules);
+	void endfield_set_character_positions(const PackedVector3Array &p_positions);
+
 	// Adjustment
 	void environment_set_adjustment(RID p_env, bool p_enable, float p_brightness, float p_contrast, float p_saturation, bool p_use_1d_color_correction, RID p_color_correction);
 	bool environment_get_adjustments_enabled(RID p_env) const;

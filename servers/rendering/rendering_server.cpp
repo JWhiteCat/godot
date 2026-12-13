@@ -3016,6 +3016,12 @@ void RenderingServer::_bind_methods() {
 	BIND_ENUM_CONSTANT(RSE::VIEWPORT_DEBUG_DRAW_LUMEN_RADIANCE_CACHE);
 	BIND_ENUM_CONSTANT(RSE::VIEWPORT_DEBUG_DRAW_LUMEN_HIT_SOURCE);
 	BIND_ENUM_CONSTANT(RSE::VIEWPORT_DEBUG_DRAW_LUMEN_DISTANCE_FIELD);
+	BIND_ENUM_CONSTANT(RSE::VIEWPORT_DEBUG_DRAW_ENDFIELD_GBUFFER_NORMAL);
+	BIND_ENUM_CONSTANT(RSE::VIEWPORT_DEBUG_DRAW_ENDFIELD_SS_SHADOW);
+	BIND_ENUM_CONSTANT(RSE::VIEWPORT_DEBUG_DRAW_ENDFIELD_CAPSULE_AO);
+	BIND_ENUM_CONSTANT(RSE::VIEWPORT_DEBUG_DRAW_ENDFIELD_STENCIL);
+	BIND_ENUM_CONSTANT(RSE::VIEWPORT_DEBUG_DRAW_ENDFIELD_CHAR_SHADOW_ARRAY);
+	BIND_ENUM_CONSTANT(RSE::VIEWPORT_DEBUG_DRAW_ENDFIELD_CHAR_GI);
 
 	BIND_ENUM_CONSTANT(RSE::VIEWPORT_VRS_DISABLED);
 	BIND_ENUM_CONSTANT(RSE::VIEWPORT_VRS_TEXTURE);
@@ -3089,6 +3095,11 @@ void RenderingServer::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("environment_set_sdfgi", "env", "enable", "cascades", "min_cell_size", "y_scale", "use_occlusion", "bounce_feedback", "read_sky", "energy", "normal_bias", "probe_bias"), &RenderingServer::environment_set_sdfgi);
 	ClassDB::bind_method(D_METHOD("environment_set_lumen_gi", "env", "enable", "tracing_mode", "quality", "gather_method", "energy", "sky_light", "short_range_ao", "screen_traces", "radiosity", "radiance_cache"), &RenderingServer::environment_set_lumen_gi);
 	ClassDB::bind_method(D_METHOD("environment_set_lumen_reflections", "env", "enable", "lighting_mode", "max_bounces", "refraction_max_bounces", "far_field", "heightfield"), &RenderingServer::environment_set_lumen_reflections);
+	ClassDB::bind_method(D_METHOD("environment_set_endfield", "env", "enable", "gi_mode", "studio_matcap", "gi_sat_clamp", "char_shadow_pcss_radius", "char_shadow_bias", "capsule_shadow_intensity"), &RenderingServer::environment_set_endfield);
+	ClassDB::bind_method(D_METHOD("environment_set_endfield_weather", "env", "rain_intensity", "wet_height", "screen_rain_drops", "highlight_sat_protect", "sharpen_strength"), &RenderingServer::environment_set_endfield_weather);
+	ClassDB::bind_method(D_METHOD("endfield_set_character_slot", "slot", "active", "bounds", "light_dir", "bias"), &RenderingServer::endfield_set_character_slot);
+	ClassDB::bind_method(D_METHOD("endfield_set_capsule_shadows", "capsules"), &RenderingServer::endfield_set_capsule_shadows);
+	ClassDB::bind_method(D_METHOD("endfield_set_character_positions", "positions"), &RenderingServer::endfield_set_character_positions);
 	ClassDB::bind_method(D_METHOD("environment_set_volumetric_fog", "env", "enable", "density", "albedo", "emission", "emission_energy", "anisotropy", "length", "detail_spread", "gi_inject", "temporal_reprojection", "temporal_reprojection_amount", "ambient_inject", "sky_affect"), &RenderingServer::environment_set_volumetric_fog);
 
 	ClassDB::bind_method(D_METHOD("environment_glow_set_use_bicubic_upscale", "enable"), &RenderingServer::environment_glow_set_use_bicubic_upscale);
@@ -3139,6 +3150,7 @@ void RenderingServer::_bind_methods() {
 	BIND_ENUM_CONSTANT(RSE::ENV_TONE_MAPPER_FILMIC);
 	BIND_ENUM_CONSTANT(RSE::ENV_TONE_MAPPER_ACES);
 	BIND_ENUM_CONSTANT(RSE::ENV_TONE_MAPPER_AGX);
+	BIND_ENUM_CONSTANT(RSE::ENV_TONE_MAPPER_ENDFIELD);
 
 	BIND_ENUM_CONSTANT(RSE::ENV_SSR_ROUGHNESS_QUALITY_DISABLED);
 	BIND_ENUM_CONSTANT(RSE::ENV_SSR_ROUGHNESS_QUALITY_LOW);

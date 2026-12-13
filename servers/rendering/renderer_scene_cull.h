@@ -1395,6 +1395,25 @@ public:
 	PASS1RC(bool, environment_get_lumen_far_field_enabled, RID)
 	PASS1RC(bool, environment_get_lumen_heightfield_enabled, RID)
 
+	// EndField HGRP
+	PASS8(environment_set_endfield, RID, bool, int, RID, float, float, float, float)
+	PASS6(environment_set_endfield_weather, RID, float, float, float, float, float)
+	PASS1RC(bool, environment_get_endfield_enabled, RID)
+	PASS1RC(int, environment_get_endfield_gi_mode, RID)
+	PASS1RC(RID, environment_get_endfield_studio_matcap, RID)
+	PASS1RC(float, environment_get_endfield_gi_sat_clamp, RID)
+	PASS1RC(float, environment_get_endfield_char_shadow_pcss_radius, RID)
+	PASS1RC(float, environment_get_endfield_char_shadow_bias, RID)
+	PASS1RC(float, environment_get_endfield_capsule_shadow_intensity, RID)
+	PASS1RC(float, environment_get_endfield_rain_intensity, RID)
+	PASS1RC(float, environment_get_endfield_wet_height, RID)
+	PASS1RC(float, environment_get_endfield_screen_rain_drops, RID)
+	PASS1RC(float, environment_get_endfield_highlight_sat_protect, RID)
+	PASS1RC(float, environment_get_endfield_sharpen_strength, RID)
+	PASS5(endfield_set_character_slot, int, bool, const AABB &, const Vector3 &, float)
+	PASS1(endfield_set_capsule_shadows, const PackedVector4Array &)
+	PASS1(endfield_set_character_positions, const PackedVector3Array &)
+
 	// Adjustment
 	PASS7(environment_set_adjustment, RID, bool, float, float, float, bool, RID)
 

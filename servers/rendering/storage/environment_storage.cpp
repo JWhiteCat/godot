@@ -1018,6 +1018,102 @@ bool RendererEnvironmentStorage::environment_get_lumen_heightfield_enabled(RID p
 	return env->lumen_heightfield_enabled;
 }
 
+// EndField HGRP
+
+void RendererEnvironmentStorage::environment_set_endfield(RID p_env, bool p_enable, int p_gi_mode, RID p_studio_matcap, float p_gi_sat_clamp, float p_char_shadow_pcss_radius, float p_char_shadow_bias, float p_capsule_shadow_intensity) {
+	Environment *env = environment_owner.get_or_null(p_env);
+	ERR_FAIL_NULL(env);
+	env->endfield_enabled = p_enable;
+	env->endfield_gi_mode = CLAMP(p_gi_mode, 0, 1);
+	env->endfield_studio_matcap = p_studio_matcap;
+	env->endfield_gi_sat_clamp = CLAMP(p_gi_sat_clamp, 0.0f, 1.0f);
+	env->endfield_char_shadow_pcss_radius = MAX(0.0f, p_char_shadow_pcss_radius);
+	env->endfield_char_shadow_bias = MAX(0.0f, p_char_shadow_bias);
+	env->endfield_capsule_shadow_intensity = CLAMP(p_capsule_shadow_intensity, 0.0f, 2.0f);
+}
+
+void RendererEnvironmentStorage::environment_set_endfield_weather(RID p_env, float p_rain_intensity, float p_wet_height, float p_screen_rain_drops, float p_highlight_sat_protect, float p_sharpen_strength) {
+	Environment *env = environment_owner.get_or_null(p_env);
+	ERR_FAIL_NULL(env);
+	env->endfield_rain_intensity = CLAMP(p_rain_intensity, 0.0f, 1.0f);
+	env->endfield_wet_height = p_wet_height;
+	env->endfield_screen_rain_drops = CLAMP(p_screen_rain_drops, 0.0f, 1.0f);
+	env->endfield_highlight_sat_protect = CLAMP(p_highlight_sat_protect, 0.0f, 2.0f);
+	env->endfield_sharpen_strength = CLAMP(p_sharpen_strength, 0.0f, 1.0f);
+}
+
+bool RendererEnvironmentStorage::environment_get_endfield_enabled(RID p_env) const {
+	Environment *env = environment_owner.get_or_null(p_env);
+	ERR_FAIL_NULL_V(env, false);
+	return env->endfield_enabled;
+}
+
+int RendererEnvironmentStorage::environment_get_endfield_gi_mode(RID p_env) const {
+	Environment *env = environment_owner.get_or_null(p_env);
+	ERR_FAIL_NULL_V(env, 0);
+	return env->endfield_gi_mode;
+}
+
+RID RendererEnvironmentStorage::environment_get_endfield_studio_matcap(RID p_env) const {
+	Environment *env = environment_owner.get_or_null(p_env);
+	ERR_FAIL_NULL_V(env, RID());
+	return env->endfield_studio_matcap;
+}
+
+float RendererEnvironmentStorage::environment_get_endfield_gi_sat_clamp(RID p_env) const {
+	Environment *env = environment_owner.get_or_null(p_env);
+	ERR_FAIL_NULL_V(env, 0.45f);
+	return env->endfield_gi_sat_clamp;
+}
+
+float RendererEnvironmentStorage::environment_get_endfield_char_shadow_pcss_radius(RID p_env) const {
+	Environment *env = environment_owner.get_or_null(p_env);
+	ERR_FAIL_NULL_V(env, 0.004f);
+	return env->endfield_char_shadow_pcss_radius;
+}
+
+float RendererEnvironmentStorage::environment_get_endfield_char_shadow_bias(RID p_env) const {
+	Environment *env = environment_owner.get_or_null(p_env);
+	ERR_FAIL_NULL_V(env, 0.0015f);
+	return env->endfield_char_shadow_bias;
+}
+
+float RendererEnvironmentStorage::environment_get_endfield_capsule_shadow_intensity(RID p_env) const {
+	Environment *env = environment_owner.get_or_null(p_env);
+	ERR_FAIL_NULL_V(env, 0.85f);
+	return env->endfield_capsule_shadow_intensity;
+}
+
+float RendererEnvironmentStorage::environment_get_endfield_rain_intensity(RID p_env) const {
+	Environment *env = environment_owner.get_or_null(p_env);
+	ERR_FAIL_NULL_V(env, 0.0f);
+	return env->endfield_rain_intensity;
+}
+
+float RendererEnvironmentStorage::environment_get_endfield_wet_height(RID p_env) const {
+	Environment *env = environment_owner.get_or_null(p_env);
+	ERR_FAIL_NULL_V(env, -1000.0f);
+	return env->endfield_wet_height;
+}
+
+float RendererEnvironmentStorage::environment_get_endfield_screen_rain_drops(RID p_env) const {
+	Environment *env = environment_owner.get_or_null(p_env);
+	ERR_FAIL_NULL_V(env, 0.0f);
+	return env->endfield_screen_rain_drops;
+}
+
+float RendererEnvironmentStorage::environment_get_endfield_highlight_sat_protect(RID p_env) const {
+	Environment *env = environment_owner.get_or_null(p_env);
+	ERR_FAIL_NULL_V(env, 1.0f);
+	return env->endfield_highlight_sat_protect;
+}
+
+float RendererEnvironmentStorage::environment_get_endfield_sharpen_strength(RID p_env) const {
+	Environment *env = environment_owner.get_or_null(p_env);
+	ERR_FAIL_NULL_V(env, 0.15f);
+	return env->endfield_sharpen_strength;
+}
+
 // Adjustments
 
 void RendererEnvironmentStorage::environment_set_adjustment(RID p_env, bool p_enable, float p_brightness, float p_contrast, float p_saturation, bool p_use_1d_color_correction, RID p_color_correction) {

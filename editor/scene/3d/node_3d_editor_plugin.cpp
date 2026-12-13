@@ -4662,6 +4662,12 @@ void Node3DEditorViewport::_menu_option(int p_option) {
 		case VIEW_DISPLAY_DEBUG_LUMEN_RADIANCE_CACHE:
 		case VIEW_DISPLAY_DEBUG_LUMEN_HIT_SOURCE:
 		case VIEW_DISPLAY_DEBUG_LUMEN_DISTANCE_FIELD:
+		case VIEW_DISPLAY_DEBUG_ENDFIELD_GBUFFER_NORMAL:
+		case VIEW_DISPLAY_DEBUG_ENDFIELD_SS_SHADOW:
+		case VIEW_DISPLAY_DEBUG_ENDFIELD_CAPSULE_AO:
+		case VIEW_DISPLAY_DEBUG_ENDFIELD_STENCIL:
+		case VIEW_DISPLAY_DEBUG_ENDFIELD_CHAR_SHADOW_ARRAY:
+		case VIEW_DISPLAY_DEBUG_ENDFIELD_CHAR_GI:
 		case VIEW_DISPLAY_DEBUG_SDFGI:
 		case VIEW_DISPLAY_DEBUG_SDFGI_PROBES:
 		case VIEW_DISPLAY_DEBUG_GI_BUFFER:
@@ -4703,6 +4709,12 @@ void Node3DEditorViewport::_menu_option(int p_option) {
 				VIEW_DISPLAY_DEBUG_LUMEN_RADIANCE_CACHE,
 				VIEW_DISPLAY_DEBUG_LUMEN_HIT_SOURCE,
 				VIEW_DISPLAY_DEBUG_LUMEN_DISTANCE_FIELD,
+				VIEW_DISPLAY_DEBUG_ENDFIELD_GBUFFER_NORMAL,
+				VIEW_DISPLAY_DEBUG_ENDFIELD_SS_SHADOW,
+				VIEW_DISPLAY_DEBUG_ENDFIELD_CAPSULE_AO,
+				VIEW_DISPLAY_DEBUG_ENDFIELD_STENCIL,
+				VIEW_DISPLAY_DEBUG_ENDFIELD_CHAR_SHADOW_ARRAY,
+				VIEW_DISPLAY_DEBUG_ENDFIELD_CHAR_GI,
 				VIEW_DISPLAY_DEBUG_SDFGI,
 				VIEW_DISPLAY_DEBUG_SDFGI_PROBES,
 				VIEW_DISPLAY_DEBUG_CLUSTER_OMNI_LIGHTS,
@@ -4744,6 +4756,12 @@ void Node3DEditorViewport::_menu_option(int p_option) {
 				Viewport::DEBUG_DRAW_LUMEN_RADIANCE_CACHE,
 				Viewport::DEBUG_DRAW_LUMEN_HIT_SOURCE,
 				Viewport::DEBUG_DRAW_LUMEN_DISTANCE_FIELD,
+				Viewport::DEBUG_DRAW_ENDFIELD_GBUFFER_NORMAL,
+				Viewport::DEBUG_DRAW_ENDFIELD_SS_SHADOW,
+				Viewport::DEBUG_DRAW_ENDFIELD_CAPSULE_AO,
+				Viewport::DEBUG_DRAW_ENDFIELD_STENCIL,
+				Viewport::DEBUG_DRAW_ENDFIELD_CHAR_SHADOW_ARRAY,
+				Viewport::DEBUG_DRAW_ENDFIELD_CHAR_GI,
 				Viewport::DEBUG_DRAW_SDFGI,
 				Viewport::DEBUG_DRAW_SDFGI_PROBES,
 				Viewport::DEBUG_DRAW_CLUSTER_OMNI_LIGHTS,
@@ -6866,6 +6884,13 @@ Node3DEditorViewport::Node3DEditorViewport(Node3DEditor *p_spatial_editor, int p
 	_add_advanced_debug_draw_mode_item(display_submenu, TTRC("Lumen Radiance Cache"), VIEW_DISPLAY_DEBUG_LUMEN_RADIANCE_CACHE, SupportedRenderingMethods::FORWARD_PLUS);
 	_add_advanced_debug_draw_mode_item(display_submenu, TTRC("Lumen Hit Source"), VIEW_DISPLAY_DEBUG_LUMEN_HIT_SOURCE, SupportedRenderingMethods::FORWARD_PLUS);
 	_add_advanced_debug_draw_mode_item(display_submenu, TTRC("Lumen Distance Field"), VIEW_DISPLAY_DEBUG_LUMEN_DISTANCE_FIELD, SupportedRenderingMethods::FORWARD_PLUS);
+	display_submenu->add_separator();
+	_add_advanced_debug_draw_mode_item(display_submenu, TTRC("EndField GBuffer Normal"), VIEW_DISPLAY_DEBUG_ENDFIELD_GBUFFER_NORMAL, SupportedRenderingMethods::FORWARD_PLUS);
+	_add_advanced_debug_draw_mode_item(display_submenu, TTRC("EndField SS Shadow (R:Scene G:Char64)"), VIEW_DISPLAY_DEBUG_ENDFIELD_SS_SHADOW, SupportedRenderingMethods::FORWARD_PLUS);
+	_add_advanced_debug_draw_mode_item(display_submenu, TTRC("EndField Capsule AO"), VIEW_DISPLAY_DEBUG_ENDFIELD_CAPSULE_AO, SupportedRenderingMethods::FORWARD_PLUS);
+	_add_advanced_debug_draw_mode_item(display_submenu, TTRC("EndField Stencil Bitfield"), VIEW_DISPLAY_DEBUG_ENDFIELD_STENCIL, SupportedRenderingMethods::FORWARD_PLUS);
+	_add_advanced_debug_draw_mode_item(display_submenu, TTRC("EndField Char Shadow Array (4x1024)"), VIEW_DISPLAY_DEBUG_ENDFIELD_CHAR_SHADOW_ARRAY, SupportedRenderingMethods::FORWARD_PLUS);
+	_add_advanced_debug_draw_mode_item(display_submenu, TTRC("EndField Character GI / Matcap"), VIEW_DISPLAY_DEBUG_ENDFIELD_CHAR_GI, SupportedRenderingMethods::FORWARD_PLUS);
 	display_submenu->add_separator();
 	_add_advanced_debug_draw_mode_item(display_submenu, TTRC("VoxelGI Lighting"), VIEW_DISPLAY_DEBUG_VOXEL_GI_LIGHTING, SupportedRenderingMethods::FORWARD_PLUS,
 			TTRC("Requires a visible VoxelGI node that has been baked to have a visible effect."));

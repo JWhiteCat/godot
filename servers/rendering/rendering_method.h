@@ -333,6 +333,25 @@ public:
 	virtual bool environment_get_lumen_far_field_enabled(RID p_env) const = 0;
 	virtual bool environment_get_lumen_heightfield_enabled(RID p_env) const = 0;
 
+	// EndField HGRP
+	virtual void environment_set_endfield(RID p_env, bool p_enable, int p_gi_mode, RID p_studio_matcap, float p_gi_sat_clamp, float p_char_shadow_pcss_radius, float p_char_shadow_bias, float p_capsule_shadow_intensity) = 0;
+	virtual void environment_set_endfield_weather(RID p_env, float p_rain_intensity, float p_wet_height, float p_screen_rain_drops, float p_highlight_sat_protect, float p_sharpen_strength) = 0;
+	virtual bool environment_get_endfield_enabled(RID p_env) const = 0;
+	virtual int environment_get_endfield_gi_mode(RID p_env) const = 0;
+	virtual RID environment_get_endfield_studio_matcap(RID p_env) const = 0;
+	virtual float environment_get_endfield_gi_sat_clamp(RID p_env) const = 0;
+	virtual float environment_get_endfield_char_shadow_pcss_radius(RID p_env) const = 0;
+	virtual float environment_get_endfield_char_shadow_bias(RID p_env) const = 0;
+	virtual float environment_get_endfield_capsule_shadow_intensity(RID p_env) const = 0;
+	virtual float environment_get_endfield_rain_intensity(RID p_env) const = 0;
+	virtual float environment_get_endfield_wet_height(RID p_env) const = 0;
+	virtual float environment_get_endfield_screen_rain_drops(RID p_env) const = 0;
+	virtual float environment_get_endfield_highlight_sat_protect(RID p_env) const = 0;
+	virtual float environment_get_endfield_sharpen_strength(RID p_env) const = 0;
+	virtual void endfield_set_character_slot(int p_slot, bool p_active, const AABB &p_bounds, const Vector3 &p_light_dir, float p_bias) = 0;
+	virtual void endfield_set_capsule_shadows(const PackedVector4Array &p_capsules) = 0;
+	virtual void endfield_set_character_positions(const PackedVector3Array &p_positions) = 0;
+
 	virtual void environment_set_adjustment(RID p_env, bool p_enable, float p_brightness, float p_contrast, float p_saturation, bool p_use_1d_color_correction, RID p_color_correction) = 0;
 
 	virtual bool environment_get_adjustments_enabled(RID p_env) const = 0;

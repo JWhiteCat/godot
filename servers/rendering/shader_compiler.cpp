@@ -481,10 +481,16 @@ String ShaderCompiler::_dump_node_code(const SL::Node *p_node, int p_level, Gene
 				}
 			}
 
-			// Stencil reference value.
+			// Stencil reference and masks.
 
 			if (p_actions.stencil_reference && pnode->stencil_reference != -1) {
 				*p_actions.stencil_reference = pnode->stencil_reference;
+			}
+			if (p_actions.stencil_read_mask && pnode->stencil_read_mask != -1) {
+				*p_actions.stencil_read_mask = pnode->stencil_read_mask;
+			}
+			if (p_actions.stencil_write_mask && pnode->stencil_write_mask != -1) {
+				*p_actions.stencil_write_mask = pnode->stencil_write_mask;
 			}
 
 			// structs

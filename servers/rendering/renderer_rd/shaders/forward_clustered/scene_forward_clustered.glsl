@@ -1443,6 +1443,46 @@ void fragment_shader(in SceneData scene_data) {
 #endif
 #endif
 
+#if defined(ENDFIELD_PIPELINE_SUPPORTED) && !defined(MODE_RENDER_DEPTH) && !defined(MODE_GBUFFER) && !defined(MODE_DEFERRED_LIGHTING)
+	ivec2 ef_px = clamp(ivec2(gl_FragCoord.xy), ivec2(0), max(ivec2(scene_data.viewport_size) - ivec2(1), ivec2(0)));
+	vec2 endfield_ss_shadow_val = texelFetch(sampler2D(endfield_ss_shadow_tex, SAMPLER_NEAREST_CLAMP), ef_px, 0).rg;
+	float endfield_capsule_ao_val = texelFetch(sampler2D(endfield_capsule_ao_tex, SAMPLER_NEAREST_CLAMP), ef_px, 0).r;
+	vec3 endfield_gbuffer_normal_val = texelFetch(sampler2D(endfield_gbuffer_normal_tex, SAMPLER_NEAREST_CLAMP), ef_px, 0).xyz;
+	if (dot(endfield_gbuffer_normal_val, endfield_gbuffer_normal_val) > 1e-4) {
+		endfield_gbuffer_normal_val = normalize(endfield_gbuffer_normal_val);
+	} else {
+		endfield_gbuffer_normal_val = normal_highp;
+	}
+	uvec2 ef_gbuf_props = texelFetch(usampler2D(endfield_gbuffer_props_tex, SAMPLER_NEAREST_CLAMP), ef_px, 0).rg;
+	float endfield_gbuffer_hair_mask_val = ((ef_gbuf_props.y & (1u << 31u)) != 0u) ? 1.0 : 0.0;
+	vec3 endfield_char_gi_val = texelFetch(sampler2D(endfield_char_gi_tex, SAMPLER_NEAREST_CLAMP), ef_px, 0).rgb;
+	float endfield_depth_rim_val = 0.0;
+	if (endfield_data.gi_params.w > 0.5) {
+		vec2 ef_uv = (vec2(ef_px) + 0.5) / max(scene_data.viewport_size, vec2(1.0));
+		float ef_aspect = scene_data.viewport_size.y / max(scene_data.viewport_size.x, 1.0);
+		vec2 ef_off_uv = clamp(ef_uv + normalize(normal_highp.xy + vec2(1e-5)) * vec2(ef_aspect, 1.0) * 0.006, vec2(0.001), vec2(0.999));
+#ifdef USE_MULTIVIEW
+		float ef_d0 = textureLod(sampler2DArray(depth_buffer, SAMPLER_NEAREST_CLAMP), vec3(ef_uv, float(ViewIndex)), 0.0).r;
+		float ef_d1 = textureLod(sampler2DArray(depth_buffer, SAMPLER_NEAREST_CLAMP), vec3(ef_off_uv, float(ViewIndex)), 0.0).r;
+#else
+		float ef_d0 = textureLod(sampler2D(depth_buffer, SAMPLER_NEAREST_CLAMP), ef_uv, 0.0).r;
+		float ef_d1 = textureLod(sampler2D(depth_buffer, SAMPLER_NEAREST_CLAMP), ef_off_uv, 0.0).r;
+#endif
+		vec4 ef_p0 = inv_projection_matrix * vec4(ef_uv * 2.0 - 1.0, ef_d0, 1.0);
+		vec4 ef_p1 = inv_projection_matrix * vec4(ef_off_uv * 2.0 - 1.0, ef_d1, 1.0);
+		float ef_lin0 = -(ef_p0.z / max(abs(ef_p0.w), 1e-6));
+		float ef_lin1 = -(ef_p1.z / max(abs(ef_p1.w), 1e-6));
+		endfield_depth_rim_val = smoothstep(0.08, 0.22, ef_lin1 - ef_lin0);
+	}
+#else
+	vec2 endfield_ss_shadow_val = vec2(1.0);
+	float endfield_capsule_ao_val = 1.0;
+	vec3 endfield_gbuffer_normal_val = vec3(0.0, 0.0, 1.0);
+	float endfield_gbuffer_hair_mask_val = 0.0;
+	vec3 endfield_char_gi_val = vec3(0.5);
+	float endfield_depth_rim_val = 0.0;
+#endif
+
 	{
 #ifdef MODE_DEFERRED_LIGHTING
 		vec4 base = texelFetch(sampler2D(deferred_albedo_tex, SAMPLER_NEAREST_CLAMP), pixel, 0);
@@ -1455,6 +1495,13 @@ void fragment_shader(in SceneData scene_data) {
 		specular = emitted.a;
 		ao = properties.r;
 		ao_light_affect = properties.g;
+#ifdef ENDFIELD_PIPELINE_SUPPORTED
+		if (endfield_data.gi_params.w > 0.5) {
+			float ef_cap_ao = texelFetch(sampler2D(endfield_capsule_ao_tex, SAMPLER_NEAREST_CLAMP), pixel, 0).r;
+			ao *= ef_cap_ao;
+			ao_light_affect = max(ao_light_affect, 0.55 * (1.0 - ef_cap_ao));
+		}
+#endif
 		deferred_burley = properties.b > 0.5;
 #else
 #CODE : FRAGMENT
@@ -3309,9 +3356,16 @@ void fragment_shader(in SceneData scene_data) {
 	if (has_lumen_special) {
 		deferred_material.a = special_param;
 	}
+	uint ef_layer_flags = instance_layer_mask;
+#ifdef ENDFIELD_CHARACTER_MATERIAL
+	ef_layer_flags |= (1u << 30u);
+#endif
+#ifdef ENDFIELD_HAIR_MATERIAL
+	ef_layer_flags |= (1u << 31u);
+#endif
 	deferred_depth = gl_FragCoord.z;
 	deferred_instance = instance_index + 1u;
-	deferred_instance_properties = uvec2(lumen_props_x, instance_layer_mask);
+	deferred_instance_properties = uvec2(lumen_props_x, ef_layer_flags);
 #endif
 }
 

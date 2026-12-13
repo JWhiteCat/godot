@@ -359,13 +359,20 @@ void RenderForwardClustered::_render_list_template(RenderingDevice::DrawListID p
 				continue;
 			}
 		} else if (p_pass_mode == PASS_MODE_GBUFFER || p_params->skip_deferred) {
-			const bool eligible = surf->shader->deferred_compatible && !element_info.uses_lightmap && !element_info.uses_forward_gi &&
+			const bool deferred_surface = surf->shader->deferred_compatible && !element_info.uses_lightmap && !element_info.uses_forward_gi &&
 					!surf->color_pass_inclusion_mask && (surf->flags & GeometryInstanceSurfaceDataCache::FLAG_PASS_OPAQUE);
-			if (eligible == p_params->skip_deferred) {
-				continue;
-			}
-			if (p_pass_mode == PASS_MODE_GBUFFER && p_params->skip_deferred && !surf->shader->lumen_gbuffer_capable) {
-				continue;
+			if (p_pass_mode == PASS_MODE_GBUFFER && !p_params->skip_deferred) {
+				const bool ef_char_gbuf = p_params->endfield_active && surf->shader->endfield_character && !surf->shader->uses_alpha_pass() && (surf->flags & GeometryInstanceSurfaceDataCache::FLAG_PASS_OPAQUE);
+				if (!deferred_surface && !ef_char_gbuf) {
+					continue;
+				}
+			} else {
+				if (deferred_surface == p_params->skip_deferred) {
+					continue;
+				}
+				if (p_pass_mode == PASS_MODE_GBUFFER && p_params->skip_deferred && !surf->shader->lumen_gbuffer_capable) {
+					continue;
+				}
 			}
 		}
 
@@ -1738,9 +1745,99 @@ void RenderForwardClustered::_process_sss(Ref<RenderSceneBuffersRD> p_render_buf
 	}
 }
 
-bool RenderForwardClustered::_render_deferred_opaque(RenderSceneBuffersRD *p_buffers, RenderListParameters &p_params, bool p_prepass, bool p_load_color, const Color &p_clear_color, const Rect2i &p_region) {
+void RenderForwardClustered::_render_endfield_char_shadows(const RenderDataRD *p_render_data, EndFieldPassParams &r_ef_params) {
+	if (!endfield_pipeline || p_render_data->render_buffers.is_null() || p_render_data->instances == nullptr) {
+		return;
+	}
+
+	Ref<RenderSceneBuffersRD> rb = p_render_data->render_buffers;
+	r_ef_params.active_char_mask = 0;
+
+	RD::get_singleton()->draw_command_begin_label("EndField Per-Character 4-Slice Shadow Array");
+	PagedArrayPool<RenderGeometryInstance *> slot_pool;
+	for (uint32_t slot = 0; slot < EndFieldPipeline::MAX_CHAR_SLOTS; slot++) {
+		const EndFieldCharacterSlot &cs = endfield_runtime_state.slots[slot];
+		if (!cs.active) {
+			continue;
+		}
+		const uint32_t layer_bit = 1u << (12u + slot);
+		PagedArray<RenderGeometryInstance *> slot_instances;
+		slot_instances.set_page_pool(&slot_pool);
+		for (uint32_t i = 0; i < p_render_data->instances->size(); i++) {
+			RenderGeometryInstance *geom_inst = (*p_render_data->instances)[i];
+			if (!geom_inst) {
+				continue;
+			}
+			GeometryInstanceForwardClustered *gfc = static_cast<GeometryInstanceForwardClustered *>(geom_inst);
+			if ((gfc->layer_mask & layer_bit) != 0u) {
+				slot_instances.push_back(geom_inst);
+			}
+		}
+
+		RID slice_fb = endfield_pipeline->ensure_char_shadow_slice_fb(rb, slot);
+		if (slice_fb.is_null()) {
+			slot_instances.reset();
+			continue;
+		}
+
+		Transform3D light_xform;
+		Projection light_proj;
+		EndFieldPipeline::compute_char_shadow_xform(cs.bounds, cs.light_dir, light_xform, light_proj);
+
+		r_ef_params.active_char_mask |= (1u << slot);
+		// Match RenderSceneDataRD shadow pass Vulkan projection (flip_y=true + reversed-Z depth correction).
+		Projection vk_shadow_proj = Projection::create_depth_correction(true) * light_proj;
+		r_ef_params.char_shadow_vp[slot] = vk_shadow_proj * Projection(light_xform.affine_inverse());
+		r_ef_params.char_light_dir[slot] = cs.light_dir;
+		r_ef_params.char_bias[slot] = cs.bias;
+
+		if (slot_instances.size() == 0) {
+			RD::get_singleton()->draw_list_begin(slice_fb, RD::DRAW_CLEAR_DEPTH, Vector<Color>(), 0.0f);
+			RD::get_singleton()->draw_list_end();
+			slot_instances.reset();
+			continue;
+		}
+
+		RenderSceneDataRD shadow_scene_data;
+		shadow_scene_data.flip_y = true;
+		shadow_scene_data.cam_projection = light_proj;
+		shadow_scene_data.cam_transform = light_xform;
+		shadow_scene_data.view_projection[0] = light_proj;
+		shadow_scene_data.z_near = 0.0;
+		shadow_scene_data.z_far = 64.0;
+		shadow_scene_data.dual_paraboloid_side = 0;
+		shadow_scene_data.opaque_prepass_threshold = 0.5f;
+		shadow_scene_data.time = time;
+		shadow_scene_data.time_step = time_step;
+		shadow_scene_data.main_cam_transform = p_render_data->scene_data->cam_transform;
+		shadow_scene_data.shadow_pass = true;
+
+		RenderDataRD shadow_rd;
+		shadow_rd.scene_data = &shadow_scene_data;
+		shadow_rd.cluster_size = 1;
+		shadow_rd.cluster_max_elements = 32;
+		shadow_rd.instances = &slot_instances;
+
+		_update_render_base_uniform_set();
+		Size2i sm_size(EndFieldPipeline::CHAR_SHADOW_RES, EndFieldPipeline::CHAR_SHADOW_RES);
+		uint32_t ubo_idx = _setup_environment(&shadow_rd, true, sm_size, sm_size, Color(), false, false, false);
+
+		_fill_render_list(RENDER_LIST_SECONDARY, &shadow_rd, PASS_MODE_SHADOW);
+		render_list[RENDER_LIST_SECONDARY].sort_by_key();
+		_fill_instance_data(RENDER_LIST_SECONDARY);
+
+		RID rp_set = _setup_render_pass_uniform_set(RENDER_LIST_SECONDARY, nullptr, RID(), RendererRD::MaterialStorage::get_singleton()->samplers_rd_get_default(), ubo_idx, false, false);
+		RenderListParameters rl_params(render_list[RENDER_LIST_SECONDARY].elements.ptr(), render_list[RENDER_LIST_SECONDARY].element_info.ptr(), render_list[RENDER_LIST_SECONDARY].elements.size(), false, PASS_MODE_SHADOW, 0, true, false, rp_set);
+		_render_list_with_draw_list(&rl_params, slice_fb, RD::DRAW_CLEAR_DEPTH, Vector<Color>(), 0.0f);
+		slot_instances.reset();
+	}
+	RD::get_singleton()->draw_command_end_label();
+}
+
+bool RenderForwardClustered::_render_deferred_opaque(RenderSceneBuffersRD *p_buffers, RenderListParameters &p_params, bool p_prepass, bool p_load_color, const Color &p_clear_color, const Rect2i &p_region, const EndFieldPassParams *p_endfield_params, RID p_lighting_rp_uniform_set) {
 	RD *rd = RD::get_singleton();
 	scene_shader.shader.enable_group(SceneShaderForwardClustered::SHADER_GROUP_DEFERRED);
+	const bool ef_active = (p_endfield_params != nullptr) && (endfield_pipeline != nullptr);
 	// The first eight textures follow the output locations in MODE_GBUFFER.
 	static const struct {
 		StringName name;
@@ -1763,7 +1860,7 @@ bool RenderForwardClustered::_render_deferred_opaque(RenderSceneBuffersRD *p_buf
 	}
 	FramebufferCacheRD *fb_cache = FramebufferCacheRD::get_singleton();
 	RID gbuffer_fb = fb_cache->get_cache(textures[0], textures[1], textures[2], textures[3], textures[4], textures[5], textures[6], textures[7], p_buffers->get_depth_texture());
-	RID lighting_fb = fb_cache->get_cache(p_buffers->get_internal_texture(), textures[8]);
+	RID lighting_fb = ef_active ? fb_cache->get_cache(p_buffers->get_internal_texture(), textures[8], p_buffers->get_depth_texture()) : fb_cache->get_cache(p_buffers->get_internal_texture(), textures[8]);
 	ERR_FAIL_COND_V(gbuffer_fb.is_null() || lighting_fb.is_null(), false);
 	auto *shader = scene_shader.default_material_shader_ptr;
 	RID shader_rid = shader->get_shader_variant(SceneShaderForwardClustered::PIPELINE_VERSION_DEFERRED_LIGHTING, 0, false);
@@ -1774,6 +1871,7 @@ bool RenderForwardClustered::_render_deferred_opaque(RenderSceneBuffersRD *p_buf
 	key.primitive_type = RSE::PRIMITIVE_TRIANGLES;
 	key.cull_mode = RD::POLYGON_CULL_DISABLED;
 	key.version = SceneShaderForwardClustered::PIPELINE_VERSION_DEFERRED_LIGHTING;
+	key.color_pass_flags = ef_active ? SceneShaderForwardClustered::PIPELINE_COLOR_PASS_FLAG_ENDFIELD_SKIP_CHAR : 0;
 	key.shader_specialization = p_params.base_specialization;
 	key.shader_specialization.use_light_soft_shadows = true;
 	key.shader_specialization.use_light_projector = true;
@@ -1793,17 +1891,25 @@ bool RenderForwardClustered::_render_deferred_opaque(RenderSceneBuffersRD *p_buf
 	ERR_FAIL_COND_V(gbuffer_set.is_null(), false);
 	RenderListParameters geometry = p_params;
 	geometry.pass_mode = PASS_MODE_GBUFFER;
+	geometry.endfield_active = ef_active;
 	Vector<Color> clear;
 	clear.resize(8);
 	clear.fill(Color(0, 0, 0, 0));
 	_render_list_with_draw_list(&geometry, gbuffer_fb, RD::DRAW_CLEAR_COLOR_ALL | (p_prepass ? RD::DRAW_DEFAULT_ALL : RD::DRAW_CLEAR_DEPTH), clear, 0.0f, 0u, p_region);
 
+	if (ef_active) {
+		Ref<RenderSceneBuffersRD> rb_ref(p_buffers);
+		endfield_pipeline->render_capsule_shadows(rb_ref, *p_endfield_params, endfield_runtime_state);
+		endfield_pipeline->render_ss_shadow_and_gi(rb_ref, *p_endfield_params);
+	}
+
+	RID active_lighting_rp_set = p_lighting_rp_uniform_set.is_valid() ? p_lighting_rp_uniform_set : p_params.render_pass_uniform_set;
 	clear.resize(2);
 	clear.write[0] = p_clear_color;
 	RD::DrawListID list = rd->draw_list_begin(lighting_fb, p_load_color ? RD::DRAW_CLEAR_COLOR_1 : RD::DRAW_CLEAR_COLOR_ALL, clear, 0.0f, 0u, p_region);
 	rd->draw_list_bind_render_pipeline(list, pipeline);
 	rd->draw_list_bind_uniform_set(list, render_base_uniform_set, SCENE_UNIFORM_SET);
-	rd->draw_list_bind_uniform_set(list, p_params.render_pass_uniform_set, RENDER_PASS_UNIFORM_SET);
+	rd->draw_list_bind_uniform_set(list, active_lighting_rp_set, RENDER_PASS_UNIFORM_SET);
 	rd->draw_list_bind_uniform_set(list, gbuffer_set, TRANSFORMS_UNIFORM_SET);
 	if (scene_shader.default_material_uniform_set.is_valid()) {
 		rd->draw_list_bind_uniform_set(list, scene_shader.default_material_uniform_set, MATERIAL_UNIFORM_SET);
@@ -2022,7 +2128,8 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
 	const bool lumen_env_active = !is_reflection_probe && environment_uses_lumen(p_render_data->environment);
 	const bool lumen_gi_active = lumen_env_active && environment_get_lumen_gi_enabled(p_render_data->environment);
 	const bool lumen_reflection_active = lumen_env_active && environment_get_lumen_reflection_enabled(p_render_data->environment);
-	const bool deferred_requested = (surface_cache_enabled() || lumen_env_active) && rb_data.is_valid() && !is_reflection_probe &&
+	const bool endfield_env_active = !is_reflection_probe && p_render_data->environment.is_valid() && environment_get_endfield_enabled(p_render_data->environment);
+	const bool deferred_requested = (surface_cache_enabled() || lumen_env_active || endfield_env_active) && rb_data.is_valid() && !is_reflection_probe &&
 			!GLOBAL_GET_CACHED(bool, "rendering/shading/overrides/force_vertex_shading") &&
 			rb->get_msaa_3d() == RSE::VIEWPORT_MSAA_DISABLED && p_render_data->scene_data->view_count == 1 && !using_upscaling &&
 			(p_render_data->render_region == Rect2i() || p_render_data->render_region == Rect2i(Vector2i(), rb->get_internal_size())) &&
@@ -2413,7 +2520,60 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
 
 	uint32_t opaque_pass_uniform_buffer_index = _setup_environment(p_render_data, is_reflection_probe, screen_size, screen_size, p_default_bg_color, true, using_motion_pass);
 
-	RID rp_uniform_set = _setup_render_pass_uniform_set(RENDER_LIST_OPAQUE, p_render_data, radiance_texture, samplers, opaque_pass_uniform_buffer_index, true);
+	EndFieldPassParams ef_params;
+	if (endfield_env_active && endfield_pipeline) {
+		const RID env = p_render_data->environment;
+		ef_params.cam_transform = p_render_data->scene_data->get_cam_transform();
+		ef_params.cam_projection = p_render_data->scene_data->get_cam_projection();
+		ef_params.pcss_radius = environment_get_endfield_char_shadow_pcss_radius(env);
+		ef_params.gi_mode = environment_get_endfield_gi_mode(env);
+		ef_params.gi_sat_clamp = environment_get_endfield_gi_sat_clamp(env);
+		ef_params.capsule_intensity = environment_get_endfield_capsule_shadow_intensity(env);
+		ef_params.rain_intensity = environment_get_endfield_rain_intensity(env);
+		ef_params.wet_height = environment_get_endfield_wet_height(env);
+		ef_params.screen_rain_drops = environment_get_endfield_screen_rain_drops(env);
+		ef_params.highlight_sat_protect = environment_get_endfield_highlight_sat_protect(env);
+		ef_params.sharpen_strength = environment_get_endfield_sharpen_strength(env);
+		ef_params.time = float(time);
+		ef_params.radiance_border_size = p_render_data->scene_data->radiance_border_size;
+		ef_params.sky_octmap = radiance_texture;
+		ef_params.use_sky_octmap = radiance_texture.is_valid();
+		ef_params.sky_energy = environment_get_bg_energy_multiplier(env) * environment_get_ambient_light_energy(env);
+		ef_params.sky_color = environment_get_ambient_light(env).srgb_to_linear();
+		RID matcap_rid = environment_get_endfield_studio_matcap(env);
+		if (matcap_rid.is_valid()) {
+			ef_params.studio_matcap_tex = RendererRD::TextureStorage::get_singleton()->texture_get_rd_texture(matcap_rid);
+		}
+		if (p_render_data->directional_shadows.size() > 0 && light_storage->directional_shadow_get_texture().is_valid()) {
+			RID li = p_render_data->render_shadows[p_render_data->directional_shadows[0]].light;
+			RID base = light_storage->light_instance_get_base_light(li);
+			Rect2 drect = light_storage->light_instance_get_directional_rect(li);
+			const int smode = light_storage->light_directional_get_shadow_mode(base);
+			if (smode == RSE::LIGHT_DIRECTIONAL_SHADOW_PARALLEL_2_SPLITS) {
+				drect.size.x *= 0.5f;
+			} else if (smode == RSE::LIGHT_DIRECTIONAL_SHADOW_PARALLEL_4_SPLITS) {
+				drect.size *= 0.5f;
+			}
+			Projection shadow_cam = light_storage->light_instance_get_shadow_camera(li, 0);
+			Transform3D shadow_xform = light_storage->light_instance_get_shadow_transform(li, 0);
+			Projection shadow_corr;
+			shadow_corr.set_depth_correction(false, true, true);
+			ef_params.has_scene_dir_shadow = true;
+			ef_params.scene_dir_shadow_atlas = light_storage->directional_shadow_get_texture();
+			ef_params.scene_dir_shadow_rect = drect;
+			ef_params.scene_dir_shadow_vp = shadow_corr * shadow_cam * Projection(shadow_xform.affine_inverse());
+		}
+		_render_endfield_char_shadows(p_render_data, ef_params);
+		endfield_pipeline->ensure_screen_buffers(rb);
+		endfield_pipeline->update_global_ubo(true, ef_params, endfield_runtime_state);
+		// Restore opaque scene uniform buffer after secondary shadow list setup.
+		opaque_pass_uniform_buffer_index = _setup_environment(p_render_data, is_reflection_probe, screen_size, screen_size, p_default_bg_color, true, using_motion_pass);
+	} else if (endfield_pipeline) {
+		endfield_pipeline->update_global_ubo(false, ef_params, endfield_runtime_state);
+		endfield_pipeline->reclaim_buffers(rb);
+	}
+
+	RID rp_uniform_set = _setup_render_pass_uniform_set(RENDER_LIST_OPAQUE, p_render_data, radiance_texture, samplers, opaque_pass_uniform_buffer_index, true, false);
 
 	{
 		bool render_motion_pass = !render_list[RENDER_LIST_MOTION].elements.is_empty();
@@ -2437,17 +2597,21 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
 			uint32_t opaque_color_pass_flags = using_motion_pass ? (color_pass_flags & ~uint32_t(COLOR_PASS_FLAG_MOTION_VECTORS)) : color_pass_flags;
 			RID opaque_framebuffer = using_motion_pass ? rb_data->get_color_pass_fb(opaque_color_pass_flags) : color_framebuffer;
 			RenderListParameters render_list_params(render_list[RENDER_LIST_OPAQUE].elements.ptr(), render_list[RENDER_LIST_OPAQUE].element_info.ptr(), render_list[RENDER_LIST_OPAQUE].elements.size(), reverse_cull, PASS_MODE_COLOR, opaque_color_pass_flags, rb_data.is_null(), p_render_data->directional_light_soft_shadows, rp_uniform_set, get_debug_draw_mode() == RSE::VIEWPORT_DEBUG_DRAW_WIREFRAME, Vector2(), p_render_data->scene_data->lod_distance_multiplier, p_render_data->scene_data->screen_mesh_lod_threshold, p_render_data->scene_data->view_count, 0, base_specialization);
-			if (deferred_view && _render_deferred_opaque(rb.ptr(), render_list_params, depth_pre_pass, load_color, load_color ? Color() : c[0], p_render_data->render_region)) {
+			RID ef_post_gbuf_rp_set = endfield_env_active ? _setup_render_pass_uniform_set(RENDER_LIST_OPAQUE, p_render_data, radiance_texture, samplers, opaque_pass_uniform_buffer_index, true, true) : rp_uniform_set;
+			if (deferred_view && _render_deferred_opaque(rb.ptr(), render_list_params, depth_pre_pass, load_color, load_color ? Color() : c[0], p_render_data->render_region, endfield_env_active ? &ef_params : nullptr, ef_post_gbuf_rp_set)) {
 				if (opaque_color_pass_flags & COLOR_PASS_FLAG_MOTION_VECTORS) {
 					// TAA and compositor effects read the native velocity buffer. Forward-only
 					// surfaces complete it during the ordinary opaque/transparent draws.
 					RID velocity_fb = FramebufferCacheRD::get_singleton()->get_cache(rb->get_velocity_buffer(false));
 					copy_effects->copy_to_fb_rect(rb->get_texture(SNAME("lumen_deferred"), SNAME("velocity")), velocity_fb, Rect2i());
 				}
+				render_list_params.render_pass_uniform_set = endfield_env_active ? _setup_render_pass_uniform_set(RENDER_LIST_OPAQUE, p_render_data, radiance_texture, samplers, opaque_pass_uniform_buffer_index, true, true) : rp_uniform_set;
 				render_list_params.skip_deferred = true;
+				render_list_params.endfield_active = endfield_env_active;
 				_render_list_with_draw_list(&render_list_params, opaque_framebuffer, RD::DRAW_DEFAULT_ALL, {}, 0.0f, 0u, p_render_data->render_region);
 
 				if (lumen_env_active && lumen_scene_rt) {
+					render_list_params.render_pass_uniform_set = rp_uniform_set;
 					_render_lumen_special_gbuffer(rb.ptr(), render_list_params, p_render_data->render_region);
 
 					RENDER_TIMESTAMP("Lumen Dynamic GI");
@@ -2756,7 +2920,7 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
 
 	uint32_t transparent_pass_uniform_buffer_index = _setup_environment(p_render_data, is_reflection_probe, screen_size, screen_size, p_default_bg_color, false);
 
-	rp_uniform_set = _setup_render_pass_uniform_set(RENDER_LIST_ALPHA, p_render_data, radiance_texture, samplers, transparent_pass_uniform_buffer_index, true);
+	rp_uniform_set = _setup_render_pass_uniform_set(RENDER_LIST_ALPHA, p_render_data, radiance_texture, samplers, transparent_pass_uniform_buffer_index, true, endfield_env_active);
 
 	{
 		uint32_t transparent_color_pass_flags = (color_pass_flags | uint32_t(COLOR_PASS_FLAG_TRANSPARENT)) & ~uint32_t(COLOR_PASS_FLAG_SEPARATE_SPECULAR);
@@ -2776,6 +2940,19 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
 	}
 
 	RD::get_singleton()->draw_command_end_label();
+
+	if (endfield_env_active && endfield_pipeline && rb.is_valid()) {
+		if (ef_params.screen_rain_drops > 1e-4f) {
+			RID rain_tex = endfield_pipeline->render_screen_rain(rb, ef_params.screen_rain_drops, ef_params.time);
+			if (rain_tex.is_valid() && rb_data.is_valid()) {
+				copy_effects->copy_to_fb_rect(rain_tex, rb_data->get_color_only_fb(), Rect2i());
+			}
+		}
+		const RSE::ViewportDebugDraw dmode = get_debug_draw_mode();
+		if (dmode >= RSE::VIEWPORT_DEBUG_DRAW_ENDFIELD_GBUFFER_NORMAL && dmode <= RSE::VIEWPORT_DEBUG_DRAW_ENDFIELD_CHAR_GI) {
+			endfield_pipeline->render_debug_vis(rb, uint32_t(dmode - RSE::VIEWPORT_DEBUG_DRAW_ENDFIELD_GBUFFER_NORMAL));
+		}
+	}
 
 	RENDER_TIMESTAMP("Resolve");
 
@@ -3739,7 +3916,7 @@ void RenderForwardClustered::_update_render_base_uniform_set() {
 	}
 }
 
-RID RenderForwardClustered::_setup_render_pass_uniform_set(RenderListType p_render_list, const RenderDataRD *p_render_data, RID p_radiance_texture, const RendererRD::MaterialStorage::Samplers &p_samplers, uint32_t p_uniform_buffer_index, bool p_use_directional_shadow_atlas) {
+RID RenderForwardClustered::_setup_render_pass_uniform_set(RenderListType p_render_list, const RenderDataRD *p_render_data, RID p_radiance_texture, const RendererRD::MaterialStorage::Samplers &p_samplers, uint32_t p_uniform_buffer_index, bool p_use_directional_shadow_atlas, bool p_bind_endfield_buffers) {
 	RendererRD::TextureStorage *texture_storage = RendererRD::TextureStorage::get_singleton();
 	RendererRD::LightStorage *light_storage = RendererRD::LightStorage::get_singleton();
 
@@ -4121,6 +4298,32 @@ RID RenderForwardClustered::_setup_render_pass_uniform_set(RenderListType p_rend
 		RID texture = ssr_mip_level.is_valid() ? ssr_mip_level : texture_storage->texture_rd_get_default(is_multiview ? RendererRD::TextureStorage::DEFAULT_RD_TEXTURE_2D_ARRAY_BLACK : RendererRD::TextureStorage::DEFAULT_RD_TEXTURE_BLACK);
 		u.append_id(texture);
 		uniforms.push_back(u);
+	}
+	{
+		// EndField HGRP bindings (37..42)
+		RID ef_white = endfield_pipeline ? endfield_pipeline->get_default_white_texture() : texture_storage->texture_rd_get_default(RendererRD::TextureStorage::DEFAULT_RD_TEXTURE_WHITE);
+		RID ef_black = texture_storage->texture_rd_get_default(RendererRD::TextureStorage::DEFAULT_RD_TEXTURE_BLACK);
+		RID ef_uint2 = endfield_pipeline ? endfield_pipeline->get_default_uint2_texture() : ef_black;
+
+		RID ss_shadow_tex = (p_bind_endfield_buffers && rb.is_valid() && rb->has_texture(RB_SCOPE_ENDFIELD, RB_TEX_ENDFIELD_SS_SHADOW)) ? rb->get_texture(RB_SCOPE_ENDFIELD, RB_TEX_ENDFIELD_SS_SHADOW) : ef_white;
+		RID cap_ao_tex = (p_bind_endfield_buffers && rb.is_valid() && rb->has_texture(RB_SCOPE_ENDFIELD, RB_TEX_ENDFIELD_CAPSULE_AO)) ? rb->get_texture(RB_SCOPE_ENDFIELD, RB_TEX_ENDFIELD_CAPSULE_AO) : ef_white;
+		RID gbuf_nrm_tex = (p_bind_endfield_buffers && rb.is_valid() && rb->has_texture(SNAME("lumen_deferred"), SNAME("normal_roughness"))) ? rb->get_texture(SNAME("lumen_deferred"), SNAME("normal_roughness")) : ef_black;
+		RID gbuf_props_tex = (p_bind_endfield_buffers && rb.is_valid() && rb->has_texture(SNAME("lumen_deferred"), SNAME("instance_properties"))) ? rb->get_texture(SNAME("lumen_deferred"), SNAME("instance_properties")) : ef_uint2;
+		RID char_gi_tex = (p_bind_endfield_buffers && rb.is_valid() && rb->has_texture(RB_SCOPE_ENDFIELD, RB_TEX_ENDFIELD_CHAR_GI)) ? rb->get_texture(RB_SCOPE_ENDFIELD, RB_TEX_ENDFIELD_CHAR_GI) : ef_white;
+
+		RID ef_texs[5] = { ss_shadow_tex, cap_ao_tex, gbuf_nrm_tex, gbuf_props_tex, char_gi_tex };
+		for (uint32_t i = 0; i < 5; i++) {
+			RD::Uniform u;
+			u.binding = 37 + i;
+			u.uniform_type = RD::UNIFORM_TYPE_TEXTURE;
+			u.append_id(ef_texs[i]);
+			uniforms.push_back(u);
+		}
+		RD::Uniform u_ef;
+		u_ef.binding = 42;
+		u_ef.uniform_type = RD::UNIFORM_TYPE_UNIFORM_BUFFER;
+		u_ef.append_id(endfield_pipeline->get_global_ubo());
+		uniforms.push_back(u_ef);
 	}
 
 	return UniformSetCacheRD::get_singleton()->get_cache_vec(scene_shader.default_shader_rd, RENDER_PASS_UNIFORM_SET, uniforms);
@@ -4571,9 +4774,9 @@ void RenderForwardClustered::_geometry_instance_add_surface_with_material(Geomet
 	}
 
 	if (p_material->shader_data->stencil_enabled) {
-		if (p_material->shader_data->stencil_flags & SceneShaderForwardClustered::ShaderData::STENCIL_FLAG_READ) {
-			// Stencil materials which read from the stencil buffer must be in the alpha pass.
-			// This is critical to preserve compatibility once we'll have the compositor.
+		if ((p_material->shader_data->stencil_flags & SceneShaderForwardClustered::ShaderData::STENCIL_FLAG_READ) &&
+				!(p_material->shader_data->stencil_flags & SceneShaderForwardClustered::ShaderData::STENCIL_FLAG_OPAQUE)) {
+			// Stencil materials which read from the stencil buffer must be in the alpha pass unless explicitly marked `opaque`.
 			if (!(flags & GeometryInstanceSurfaceDataCache::FLAG_PASS_ALPHA)) {
 				String shader_path = p_material->shader_data->path.is_empty() ? "" : "(" + p_material->shader_data->path + ")";
 				ERR_PRINT_ED(vformat("Attempting to use a shader %s that reads stencil but is not in the alpha queue. Ensure the material uses alpha blending or has depth_draw disabled or depth_test disabled.", shader_path));
@@ -5601,6 +5804,7 @@ RenderForwardClustered::RenderForwardClustered() {
 	taa = memnew(RendererRD::TAA);
 	fsr2_effect = memnew(RendererRD::FSR2Effect);
 	ss_effects = memnew(RendererRD::SSEffects);
+	endfield_pipeline = memnew(EndFieldPipeline);
 #ifdef METAL_MFXTEMPORAL_ENABLED
 	motion_vectors_store = memnew(RendererRD::MotionVectorsStore);
 	mfx_temporal_effect = memnew(RendererRD::MFXTemporalEffect);
@@ -5608,6 +5812,10 @@ RenderForwardClustered::RenderForwardClustered() {
 }
 
 RenderForwardClustered::~RenderForwardClustered() {
+	if (endfield_pipeline) {
+		memdelete(endfield_pipeline);
+		endfield_pipeline = nullptr;
+	}
 	if (lumen_reflections) {
 		memdelete(lumen_reflections);
 		lumen_reflections = nullptr;

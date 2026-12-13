@@ -242,6 +242,32 @@ vec3 srgb_to_linear(vec3 color) {
 #define TONEMAPPER_FILMIC 2
 #define TONEMAPPER_ACES 3
 #define TONEMAPPER_AGX 4
+#define TONEMAPPER_ENDFIELD 5
+
+// EndField UberPost Filmic/ACES curve with Highlight Oversaturation Protection:
+// Offsets highlight desaturation washout on vivid anime hair, eyes, and VFX.
+vec3 tonemap_endfield(vec3 color) {
+	float Y = dot(color, vec3(0.2126, 0.7152, 0.0722));
+	if (Y > 0.5) {
+		float d = clamp(Y - 0.5, 0.0, 0.5);
+		float sat_boost = 1.0 + d * d + d;
+		color = max(mix(vec3(Y), color, sat_boost), vec3(0.0));
+	}
+	// EndField ACES-Filmic S-curve with slightly gentler highlight shoulder to preserve chroma.
+	const mat3 rrt_in = mat3(
+			0.59719, 0.07600, 0.02840,
+			0.35458, 0.90834, 0.13383,
+			0.04823, 0.01566, 0.83777);
+	const mat3 odt_out = mat3(
+			1.60475, -0.10208, -0.00327,
+			-0.53108, 1.10813, -0.07276,
+			-0.07367, -0.00605, 1.07602);
+	vec3 v = rrt_in * (color * 1.06);
+	vec3 a = v * (v + 0.0245786) - 0.000090537;
+	vec3 b = v * (0.983729 * v + 0.4329510) + 0.238081;
+	vec3 mapped = odt_out * (a / b);
+	return clamp(mapped, vec3(0.0), vec3(params.output_max_value));
+}
 
 vec3 apply_tonemapping(vec3 color) { // inputs are LINEAR
 	if (params.tonemapper == TONEMAPPER_LINEAR) {
@@ -258,6 +284,8 @@ vec3 apply_tonemapping(vec3 color) { // inputs are LINEAR
 		return tonemap_filmic(color);
 	} else if (params.tonemapper == TONEMAPPER_ACES) {
 		return tonemap_aces(color);
+	} else if (params.tonemapper == TONEMAPPER_ENDFIELD) {
+		return tonemap_endfield(color);
 	} else { // TONEMAPPER_AGX
 		return tonemap_agx(color);
 	}

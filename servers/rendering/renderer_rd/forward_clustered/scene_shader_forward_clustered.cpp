@@ -55,10 +55,14 @@ void SceneShaderForwardClustered::ShaderData::set_code(const String &p_code) {
 	blend_mode = BLEND_MODE_MIX;
 	depth_test_disabledi = 0;
 	depth_test_invertedi = 0;
+	depth_test_greateri = 0;
+	depth_test_equali = 0;
 	alpha_antialiasing_mode = ALPHA_ANTIALIASING_OFF;
 	int cull_modei = RSE::CULL_MODE_BACK;
 
 	uses_point_size = false;
+	endfield_character = false;
+	endfield_hair = false;
 	uses_alpha = false;
 	uses_alpha_clip = false;
 	uses_alpha_antialiasing = false;
@@ -89,8 +93,12 @@ void SceneShaderForwardClustered::ShaderData::set_code(const String &p_code) {
 	int stencil_readi = 0;
 	int stencil_writei = 0;
 	int stencil_write_depth_faili = 0;
+	int stencil_prepassi = 0;
+	int stencil_opaquei = 0;
 	int stencil_comparei = STENCIL_COMPARE_ALWAYS;
 	int stencil_referencei = -1;
+	int stencil_read_maski = 255;
+	int stencil_write_maski = 255;
 
 	ShaderCompiler::IdentifierActions actions;
 	actions.entry_point_stages["vertex"] = ShaderCompiler::STAGE_VERTEX;
@@ -112,6 +120,8 @@ void SceneShaderForwardClustered::ShaderData::set_code(const String &p_code) {
 
 	actions.render_mode_values["depth_test_disabled"] = Pair<int *, int>(&depth_test_disabledi, 1);
 	actions.render_mode_values["depth_test_inverted"] = Pair<int *, int>(&depth_test_invertedi, 1);
+	actions.render_mode_values["depth_test_greater"] = Pair<int *, int>(&depth_test_greateri, 1);
+	actions.render_mode_values["depth_test_equal"] = Pair<int *, int>(&depth_test_equali, 1);
 
 	actions.render_mode_values["cull_disabled"] = Pair<int *, int>(&cull_modei, RSE::CULL_MODE_DISABLED);
 	actions.render_mode_values["cull_front"] = Pair<int *, int>(&cull_modei, RSE::CULL_MODE_FRONT);
@@ -121,6 +131,8 @@ void SceneShaderForwardClustered::ShaderData::set_code(const String &p_code) {
 	actions.render_mode_flags["wireframe"] = &wireframe;
 	actions.render_mode_flags["particle_trails"] = &uses_particle_trails;
 	actions.render_mode_flags["world_vertex_coords"] = &uses_world_coordinates;
+	actions.render_mode_flags["endfield_character"] = &endfield_character;
+	actions.render_mode_flags["endfield_hair"] = &endfield_hair;
 
 	actions.usage_flag_pointers["ALPHA"] = &uses_alpha;
 	actions.usage_flag_pointers["ALPHA_SCISSOR_THRESHOLD"] = &uses_alpha_clip;
@@ -158,6 +170,8 @@ void SceneShaderForwardClustered::ShaderData::set_code(const String &p_code) {
 	actions.stencil_mode_values["read"] = Pair<int *, int>(&stencil_readi, STENCIL_FLAG_READ);
 	actions.stencil_mode_values["write"] = Pair<int *, int>(&stencil_writei, STENCIL_FLAG_WRITE);
 	actions.stencil_mode_values["write_depth_fail"] = Pair<int *, int>(&stencil_write_depth_faili, STENCIL_FLAG_WRITE_DEPTH_FAIL);
+	actions.stencil_mode_values["prepass"] = Pair<int *, int>(&stencil_prepassi, STENCIL_FLAG_PREPASS);
+	actions.stencil_mode_values["opaque"] = Pair<int *, int>(&stencil_opaquei, STENCIL_FLAG_OPAQUE);
 
 	actions.stencil_mode_values["compare_less"] = Pair<int *, int>(&stencil_comparei, STENCIL_COMPARE_LESS);
 	actions.stencil_mode_values["compare_equal"] = Pair<int *, int>(&stencil_comparei, STENCIL_COMPARE_EQUAL);
@@ -168,6 +182,8 @@ void SceneShaderForwardClustered::ShaderData::set_code(const String &p_code) {
 	actions.stencil_mode_values["compare_always"] = Pair<int *, int>(&stencil_comparei, STENCIL_COMPARE_ALWAYS);
 
 	actions.stencil_reference = &stencil_referencei;
+	actions.stencil_read_mask = &stencil_read_maski;
+	actions.stencil_write_mask = &stencil_write_maski;
 
 	actions.uniforms = &uniforms;
 
@@ -194,6 +210,10 @@ void SceneShaderForwardClustered::ShaderData::set_code(const String &p_code) {
 		depth_test = DEPTH_TEST_DISABLED;
 	} else if (depth_test_invertedi) {
 		depth_test = DEPTH_TEST_ENABLED_INVERTED;
+	} else if (depth_test_greateri) {
+		depth_test = DEPTH_TEST_GREATER;
+	} else if (depth_test_equali) {
+		depth_test = DEPTH_TEST_EQUAL;
 	} else {
 		depth_test = DEPTH_TEST_ENABLED;
 	}
@@ -223,9 +243,11 @@ void SceneShaderForwardClustered::ShaderData::set_code(const String &p_code) {
 	uses_tangent |= uses_bent_normal_map;
 
 	stencil_enabled = stencil_referencei != -1;
-	stencil_flags = stencil_readi | stencil_writei | stencil_write_depth_faili;
+	stencil_flags = stencil_readi | stencil_writei | stencil_write_depth_faili | stencil_prepassi | stencil_opaquei;
 	stencil_compare = StencilCompare(stencil_comparei);
 	stencil_reference = stencil_referencei;
+	stencil_read_mask = uint32_t(CLAMP(stencil_read_maski, 0, 255));
+	stencil_write_mask = uint32_t(CLAMP(stencil_write_maski, 0, 255));
 
 #if 0
 	print_line("**compiling shader:");
@@ -244,9 +266,15 @@ void SceneShaderForwardClustered::ShaderData::set_code(const String &p_code) {
 	print_line("\n**vertex_globals:\n" + gen_code.stage_globals[ShaderCompiler::STAGE_VERTEX]);
 	print_line("\n**fragment_globals:\n" + gen_code.stage_globals[ShaderCompiler::STAGE_FRAGMENT]);
 #endif
-	lumen_gbuffer_capable = !writes_modelview_or_projection && !uses_position && !uses_point_size && !uses_z_clip_scale && !unshaded && !wireframe && !stencil_enabled;
+	lumen_gbuffer_capable = !writes_modelview_or_projection && !uses_position && !uses_point_size && !uses_z_clip_scale && !unshaded && !wireframe && (!stencil_enabled || endfield_character);
 	if (lumen_gbuffer_capable) {
 		gen_code.defines.push_back("\n#define DEFERRED_MATERIAL\n");
+	}
+	if (endfield_character) {
+		gen_code.defines.push_back("\n#define ENDFIELD_CHARACTER_MATERIAL\n");
+	}
+	if (endfield_hair) {
+		gen_code.defines.push_back("\n#define ENDFIELD_HAIR_MATERIAL\n");
 	}
 	RID default_shader_rid = SceneShaderForwardClustered::singleton->default_shader;
 	if (default_shader_rid.is_valid() && RendererRD::MaterialStorage::get_singleton()->shader_get_data(default_shader_rid) == this) {
@@ -266,7 +294,7 @@ void SceneShaderForwardClustered::ShaderData::set_code(const String &p_code) {
 	}
 
 	uses_blend_alpha = blend_mode_uses_blend_alpha(BlendMode(blend_mode));
-	deferred_compatible = deferred_compatible && !uses_blend_alpha && !stencil_enabled;
+	deferred_compatible = deferred_compatible && !uses_blend_alpha && !stencil_enabled && !endfield_character;
 }
 
 bool SceneShaderForwardClustered::ShaderData::is_animated() const {
@@ -386,10 +414,20 @@ void SceneShaderForwardClustered::ShaderData::_create_pipeline(PipelineKey p_pip
 
 		if (depth_test == DEPTH_TEST_ENABLED_INVERTED) {
 			depth_stencil_state.depth_compare_operator = RD::COMPARE_OP_LESS;
+		} else if (depth_test == DEPTH_TEST_GREATER) {
+			depth_stencil_state.depth_compare_operator = RD::COMPARE_OP_GREATER;
+		} else if (depth_test == DEPTH_TEST_EQUAL) {
+			depth_stencil_state.depth_compare_operator = RD::COMPARE_OP_EQUAL;
+			depth_stencil_state.enable_depth_write = false;
 		}
 	}
 
-	bool use_stencil = stencil_enabled && p_pipeline_key.version == PIPELINE_VERSION_COLOR_PASS;
+	bool is_prepass_stencil = (stencil_flags & STENCIL_FLAG_PREPASS) &&
+			(p_pipeline_key.version == PIPELINE_VERSION_DEPTH_PASS ||
+					p_pipeline_key.version == PIPELINE_VERSION_DEPTH_PASS_WITH_NORMAL_AND_ROUGHNESS ||
+					p_pipeline_key.version == PIPELINE_VERSION_DEPTH_PASS_WITH_NORMAL_AND_ROUGHNESS_AND_VOXEL_GI ||
+					p_pipeline_key.version == PIPELINE_VERSION_GBUFFER);
+	bool use_stencil = stencil_enabled && (p_pipeline_key.version == PIPELINE_VERSION_COLOR_PASS || is_prepass_stencil);
 	depth_stencil_state.enable_stencil = use_stencil;
 	if (use_stencil) {
 		static const RD::CompareOperator stencil_compare_rd_table[STENCIL_COMPARE_MAX] = {
@@ -402,8 +440,6 @@ void SceneShaderForwardClustered::ShaderData::_create_pipeline(PipelineKey p_pip
 			RD::COMPARE_OP_ALWAYS,
 		};
 
-		uint32_t stencil_mask = 255;
-
 		RD::PipelineDepthStencilState::StencilOperationState op;
 		op.fail = RD::STENCIL_OP_KEEP;
 		op.pass = RD::STENCIL_OP_KEEP;
@@ -414,17 +450,17 @@ void SceneShaderForwardClustered::ShaderData::_create_pipeline(PipelineKey p_pip
 		op.reference = stencil_reference;
 
 		if (stencil_flags & STENCIL_FLAG_READ) {
-			op.compare_mask = stencil_mask;
+			op.compare_mask = stencil_read_mask;
 		}
 
 		if (stencil_flags & STENCIL_FLAG_WRITE) {
 			op.pass = RD::STENCIL_OP_REPLACE;
-			op.write_mask = stencil_mask;
+			op.write_mask = stencil_write_mask;
 		}
 
 		if (stencil_flags & STENCIL_FLAG_WRITE_DEPTH_FAIL) {
 			op.depth_fail = RD::STENCIL_OP_REPLACE;
-			op.write_mask = stencil_mask;
+			op.write_mask = stencil_write_mask;
 		}
 
 		depth_stencil_state.front_op = op;
@@ -475,7 +511,7 @@ void SceneShaderForwardClustered::ShaderData::_create_pipeline(PipelineKey p_pip
 		} else {
 			blend_state = blend_state_color_opaque;
 
-			if (depth_pre_pass_enabled) {
+			if (depth_pre_pass_enabled && (depth_test == DEPTH_TEST_ENABLED || depth_test == DEPTH_TEST_EQUAL)) {
 				// We already have a depth from the depth pre-pass, there is no need to write it again.
 				// In addition we can use COMPARE_OP_EQUAL instead of COMPARE_OP_LESS_OR_EQUAL.
 				// This way we can use the early depth test to discard transparent fragments before the fragment shader even starts.
@@ -495,6 +531,19 @@ void SceneShaderForwardClustered::ShaderData::_create_pipeline(PipelineKey p_pip
 				blend_state = RD::PipelineColorBlendState::create_disabled(2);
 				depth_stencil_state.enable_depth_test = false;
 				depth_stencil_state.enable_depth_write = false;
+				if (p_pipeline_key.color_pass_flags & PIPELINE_COLOR_PASS_FLAG_ENDFIELD_SKIP_CHAR) {
+					depth_stencil_state.enable_stencil = true;
+					RD::PipelineDepthStencilState::StencilOperationState op;
+					op.fail = RD::STENCIL_OP_KEEP;
+					op.pass = RD::STENCIL_OP_KEEP;
+					op.depth_fail = RD::STENCIL_OP_KEEP;
+					op.compare = RD::COMPARE_OP_NOT_EQUAL;
+					op.compare_mask = 0x07;
+					op.write_mask = 0;
+					op.reference = 4;
+					depth_stencil_state.front_op = op;
+					depth_stencil_state.back_op = op;
+				}
 				break;
 			case PIPELINE_VERSION_DEPTH_PASS_WITH_NORMAL_AND_ROUGHNESS:
 			case PIPELINE_VERSION_DEPTH_PASS_WITH_NORMAL_AND_ROUGHNESS_MULTIVIEW:
@@ -847,6 +896,17 @@ void SceneShaderForwardClustered::init(const String p_defines) {
 		actions.renames["ATTENUATION"] = "attenuation_highp";
 		actions.renames["DIFFUSE_LIGHT"] = "diffuse_light_highp";
 		actions.renames["SPECULAR_LIGHT"] = "specular_light_highp";
+
+		// EndField HGRP built-ins
+		actions.renames["ENDFIELD_SS_SHADOW"] = "endfield_ss_shadow_val";
+		actions.renames["ENDFIELD_CAPSULE_AO"] = "endfield_capsule_ao_val";
+		actions.renames["ENDFIELD_GBUFFER_NORMAL"] = "endfield_gbuffer_normal_val";
+		actions.renames["ENDFIELD_GBUFFER_HAIR_MASK"] = "endfield_gbuffer_hair_mask_val";
+		actions.renames["ENDFIELD_CHAR_GI"] = "endfield_char_gi_val";
+		actions.renames["ENDFIELD_DEPTH_RIM"] = "endfield_depth_rim_val";
+		actions.renames["ENDFIELD_RAIN_INTENSITY"] = "endfield_data.rain_wet_params.x";
+		actions.renames["ENDFIELD_WET_HEIGHT"] = "endfield_data.rain_wet_params.y";
+		actions.renames["ENDFIELD_GI_MODE"] = "int(endfield_data.gi_params.x)";
 
 		actions.usage_defines["NORMAL"] = "#define NORMAL_USED\n";
 		actions.usage_defines["TANGENT"] = "#define TANGENT_USED\n";

@@ -9338,6 +9338,24 @@ Error ShaderLanguage::_parse_shader(const HashMap<StringName, FunctionInfo> &p_f
 						}
 
 						shader->stencil_reference = reference_value;
+					} else if (tk.type == TK_IDENTIFIER && (tk.text == "read_mask" || tk.text == "write_mask")) {
+						const bool is_read_mask = (tk.text == "read_mask");
+						int &target_mask = is_read_mask ? shader->stencil_read_mask : shader->stencil_write_mask;
+						if (target_mask != -1) {
+							_set_error(vformat(RTR("Duplicated stencil mode %s."), tk.text));
+							return ERR_PARSE_ERROR;
+						}
+						tk = _get_token();
+						if (!tk.is_integer_constant()) {
+							_set_error(vformat(RTR("Expected integer constant after stencil %s."), is_read_mask ? "read_mask" : "write_mask"));
+							return ERR_PARSE_ERROR;
+						}
+						const int mask_value = tk.constant;
+						if (mask_value < 0 || mask_value > 255) {
+							_set_error(vformat(RTR("Stencil mask value must be between 0 and 255: '%s'."), mask_value));
+							return ERR_PARSE_ERROR;
+						}
+						target_mask = mask_value;
 					} else {
 						_set_tkpos(pos);
 

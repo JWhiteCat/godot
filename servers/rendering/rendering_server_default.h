@@ -889,6 +889,12 @@ public:
 	FUNC11(environment_set_lumen_gi, RID, bool, RSE::EnvironmentLumenTracingMode, RSE::EnvironmentLumenQuality, RSE::EnvironmentLumenFinalGatherMethod, float, bool, bool, bool, bool, bool)
 	FUNC7(environment_set_lumen_reflections, RID, bool, RSE::EnvironmentLumenReflectionLightingMode, int, int, bool, bool)
 
+	FUNC8(environment_set_endfield, RID, bool, int, RID, float, float, float, float)
+	FUNC6(environment_set_endfield_weather, RID, float, float, float, float, float)
+	FUNC5(endfield_set_character_slot, int, bool, const AABB &, const Vector3 &, float)
+	FUNC1(endfield_set_capsule_shadows, const PackedVector4Array &)
+	FUNC1(endfield_set_character_positions, const PackedVector3Array &)
+
 	FUNC3R(Ref<Image>, environment_bake_panorama, RID, bool, const Size2i &)
 
 	FUNC3(screen_space_roughness_limiter_set_active, bool, float, float)

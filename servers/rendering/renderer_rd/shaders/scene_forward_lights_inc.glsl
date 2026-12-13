@@ -167,6 +167,28 @@ void light_compute(hvec3 N, hvec3 L, hvec3 V, half A, hvec3 light_color, bool is
 	vec3 area_specular = vec3(1.0);
 	vec3 area_diffuse_tex_color = vec3(1.0);
 	vec3 area_specular_tex_color = vec3(1.0);
+#ifdef ENDFIELD_PIPELINE_SUPPORTED
+	ivec2 ef_lpx = clamp(ivec2(gl_FragCoord.xy), ivec2(0), max(ivec2(scene_data_block.data.viewport_size) - ivec2(1), ivec2(0)));
+	vec2 endfield_ss_shadow_val = texelFetch(sampler2D(endfield_ss_shadow_tex, SAMPLER_NEAREST_CLAMP), ef_lpx, 0).rg;
+	float endfield_capsule_ao_val = texelFetch(sampler2D(endfield_capsule_ao_tex, SAMPLER_NEAREST_CLAMP), ef_lpx, 0).r;
+	vec3 endfield_gbuffer_normal_val = texelFetch(sampler2D(endfield_gbuffer_normal_tex, SAMPLER_NEAREST_CLAMP), ef_lpx, 0).xyz;
+	if (dot(endfield_gbuffer_normal_val, endfield_gbuffer_normal_val) > 1e-4) {
+		endfield_gbuffer_normal_val = normalize(endfield_gbuffer_normal_val);
+	} else {
+		endfield_gbuffer_normal_val = normal_highp;
+	}
+	uvec2 ef_lgbuf_props = texelFetch(usampler2D(endfield_gbuffer_props_tex, SAMPLER_NEAREST_CLAMP), ef_lpx, 0).rg;
+	float endfield_gbuffer_hair_mask_val = ((ef_lgbuf_props.y & (1u << 31u)) != 0u) ? 1.0 : 0.0;
+	vec3 endfield_char_gi_val = texelFetch(sampler2D(endfield_char_gi_tex, SAMPLER_NEAREST_CLAMP), ef_lpx, 0).rgb;
+	float endfield_depth_rim_val = 0.0;
+#else
+	vec2 endfield_ss_shadow_val = vec2(1.0);
+	float endfield_capsule_ao_val = 1.0;
+	vec3 endfield_gbuffer_normal_val = normal_highp;
+	float endfield_gbuffer_hair_mask_val = 0.0;
+	vec3 endfield_char_gi_val = vec3(0.5);
+	float endfield_depth_rim_val = 0.0;
+#endif
 
 #CODE : LIGHT
 
@@ -1202,6 +1224,28 @@ void light_process_area(uint idx, vec3 vertex, hvec3 eye_vec, hvec3 normal, vec3
 	bool is_area = true;
 	vec3 area_diffuse = ltc_diffuse * ltc_diffuse_tex_color;
 	vec3 area_specular = ltc_specular * vec3(fresnel_color) * ltc_specular_tex_color;
+#ifdef ENDFIELD_PIPELINE_SUPPORTED
+	ivec2 ef_apx = clamp(ivec2(gl_FragCoord.xy), ivec2(0), max(ivec2(scene_data_block.data.viewport_size) - ivec2(1), ivec2(0)));
+	vec2 endfield_ss_shadow_val = texelFetch(sampler2D(endfield_ss_shadow_tex, SAMPLER_NEAREST_CLAMP), ef_apx, 0).rg;
+	float endfield_capsule_ao_val = texelFetch(sampler2D(endfield_capsule_ao_tex, SAMPLER_NEAREST_CLAMP), ef_apx, 0).r;
+	vec3 endfield_gbuffer_normal_val = texelFetch(sampler2D(endfield_gbuffer_normal_tex, SAMPLER_NEAREST_CLAMP), ef_apx, 0).xyz;
+	if (dot(endfield_gbuffer_normal_val, endfield_gbuffer_normal_val) > 1e-4) {
+		endfield_gbuffer_normal_val = normalize(endfield_gbuffer_normal_val);
+	} else {
+		endfield_gbuffer_normal_val = normal_highp;
+	}
+	uvec2 ef_agbuf_props = texelFetch(usampler2D(endfield_gbuffer_props_tex, SAMPLER_NEAREST_CLAMP), ef_apx, 0).rg;
+	float endfield_gbuffer_hair_mask_val = ((ef_agbuf_props.y & (1u << 31u)) != 0u) ? 1.0 : 0.0;
+	vec3 endfield_char_gi_val = texelFetch(sampler2D(endfield_char_gi_tex, SAMPLER_NEAREST_CLAMP), ef_apx, 0).rgb;
+	float endfield_depth_rim_val = 0.0;
+#else
+	vec2 endfield_ss_shadow_val = vec2(1.0);
+	float endfield_capsule_ao_val = 1.0;
+	vec3 endfield_gbuffer_normal_val = normal_highp;
+	float endfield_gbuffer_hair_mask_val = 0.0;
+	vec3 endfield_char_gi_val = vec3(0.5);
+	float endfield_depth_rim_val = 0.0;
+#endif
 
 #CODE : LIGHT
 

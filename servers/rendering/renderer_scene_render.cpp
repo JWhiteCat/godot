@@ -779,6 +779,81 @@ bool RendererSceneRender::environment_get_lumen_heightfield_enabled(RID p_env) c
 	return environment_storage.environment_get_lumen_heightfield_enabled(p_env);
 }
 
+// EndField HGRP
+
+void RendererSceneRender::environment_set_endfield(RID p_env, bool p_enable, int p_gi_mode, RID p_studio_matcap, float p_gi_sat_clamp, float p_char_shadow_pcss_radius, float p_char_shadow_bias, float p_capsule_shadow_intensity) {
+	environment_storage.environment_set_endfield(p_env, p_enable, p_gi_mode, p_studio_matcap, p_gi_sat_clamp, p_char_shadow_pcss_radius, p_char_shadow_bias, p_capsule_shadow_intensity);
+}
+
+void RendererSceneRender::environment_set_endfield_weather(RID p_env, float p_rain_intensity, float p_wet_height, float p_screen_rain_drops, float p_highlight_sat_protect, float p_sharpen_strength) {
+	environment_storage.environment_set_endfield_weather(p_env, p_rain_intensity, p_wet_height, p_screen_rain_drops, p_highlight_sat_protect, p_sharpen_strength);
+}
+
+bool RendererSceneRender::environment_get_endfield_enabled(RID p_env) const {
+	return environment_storage.environment_get_endfield_enabled(p_env);
+}
+
+int RendererSceneRender::environment_get_endfield_gi_mode(RID p_env) const {
+	return environment_storage.environment_get_endfield_gi_mode(p_env);
+}
+
+RID RendererSceneRender::environment_get_endfield_studio_matcap(RID p_env) const {
+	return environment_storage.environment_get_endfield_studio_matcap(p_env);
+}
+
+float RendererSceneRender::environment_get_endfield_gi_sat_clamp(RID p_env) const {
+	return environment_storage.environment_get_endfield_gi_sat_clamp(p_env);
+}
+
+float RendererSceneRender::environment_get_endfield_char_shadow_pcss_radius(RID p_env) const {
+	return environment_storage.environment_get_endfield_char_shadow_pcss_radius(p_env);
+}
+
+float RendererSceneRender::environment_get_endfield_char_shadow_bias(RID p_env) const {
+	return environment_storage.environment_get_endfield_char_shadow_bias(p_env);
+}
+
+float RendererSceneRender::environment_get_endfield_capsule_shadow_intensity(RID p_env) const {
+	return environment_storage.environment_get_endfield_capsule_shadow_intensity(p_env);
+}
+
+float RendererSceneRender::environment_get_endfield_rain_intensity(RID p_env) const {
+	return environment_storage.environment_get_endfield_rain_intensity(p_env);
+}
+
+float RendererSceneRender::environment_get_endfield_wet_height(RID p_env) const {
+	return environment_storage.environment_get_endfield_wet_height(p_env);
+}
+
+float RendererSceneRender::environment_get_endfield_screen_rain_drops(RID p_env) const {
+	return environment_storage.environment_get_endfield_screen_rain_drops(p_env);
+}
+
+float RendererSceneRender::environment_get_endfield_highlight_sat_protect(RID p_env) const {
+	return environment_storage.environment_get_endfield_highlight_sat_protect(p_env);
+}
+
+float RendererSceneRender::environment_get_endfield_sharpen_strength(RID p_env) const {
+	return environment_storage.environment_get_endfield_sharpen_strength(p_env);
+}
+
+void RendererSceneRender::endfield_set_character_slot(int p_slot, bool p_active, const AABB &p_bounds, const Vector3 &p_light_dir, float p_bias) {
+	ERR_FAIL_INDEX(p_slot, EndFieldRuntimeState::MAX_CHARACTER_SLOTS);
+	EndFieldCharacterSlot &s = endfield_runtime_state.slots[p_slot];
+	s.active = p_active;
+	s.bounds = p_bounds;
+	s.light_dir = p_light_dir.length_squared() > 1e-6f ? p_light_dir.normalized() : Vector3(0.4f, -0.6f, 0.7f).normalized();
+	s.bias = MAX(0.0f, p_bias);
+}
+
+void RendererSceneRender::endfield_set_capsule_shadows(const PackedVector4Array &p_capsules) {
+	endfield_runtime_state.capsules = p_capsules;
+}
+
+void RendererSceneRender::endfield_set_character_positions(const PackedVector3Array &p_positions) {
+	endfield_runtime_state.character_positions = p_positions;
+}
+
 // Adjustments
 
 void RendererSceneRender::environment_set_adjustment(RID p_env, bool p_enable, float p_brightness, float p_contrast, float p_saturation, bool p_use_1d_color_correction, RID p_color_correction) {

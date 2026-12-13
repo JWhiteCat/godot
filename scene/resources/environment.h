@@ -68,6 +68,7 @@ public:
 		TONE_MAPPER_FILMIC,
 		TONE_MAPPER_ACES,
 		TONE_MAPPER_AGX,
+		TONE_MAPPER_ENDFIELD,
 	};
 
 	enum SDFGIYScale {
@@ -99,6 +100,11 @@ public:
 		LUMEN_GATHER_SCREEN_PROBE,
 		LUMEN_GATHER_IRRADIANCE_FIELD,
 		LUMEN_GATHER_RESTIR,
+	};
+
+	enum EndFieldGIMode {
+		ENDFIELD_GI_SCENE,
+		ENDFIELD_GI_STUDIO_MATCAP,
 	};
 
 	enum FogMode {
@@ -205,6 +211,21 @@ private:
 	bool lumen_far_field_enabled = true;
 	bool lumen_heightfield_enabled = true;
 	void _update_lumen();
+
+	// EndField HGRP
+	bool endfield_enabled = false;
+	EndFieldGIMode endfield_gi_mode = ENDFIELD_GI_SCENE;
+	Ref<Texture> endfield_studio_matcap;
+	float endfield_gi_sat_clamp = 0.45f;
+	float endfield_char_shadow_pcss_radius = 0.004f;
+	float endfield_char_shadow_bias = 0.0015f;
+	float endfield_capsule_shadow_intensity = 0.85f;
+	float endfield_rain_intensity = 0.0f;
+	float endfield_wet_height = -1000.0f;
+	float endfield_screen_rain_drops = 0.0f;
+	float endfield_highlight_sat_protect = 1.0f;
+	float endfield_sharpen_strength = 0.15f;
+	void _update_endfield();
 
 	// Glow
 	bool glow_enabled = false;
@@ -427,6 +448,32 @@ public:
 	void set_lumen_heightfield_enabled(bool p_enabled);
 	bool is_lumen_heightfield_enabled() const;
 
+	// EndField HGRP
+	void set_endfield_enabled(bool p_enabled);
+	bool is_endfield_enabled() const;
+	void set_endfield_gi_mode(EndFieldGIMode p_mode);
+	EndFieldGIMode get_endfield_gi_mode() const;
+	void set_endfield_studio_matcap(const Ref<Texture> &p_tex);
+	Ref<Texture> get_endfield_studio_matcap() const;
+	void set_endfield_gi_sat_clamp(float p_clamp);
+	float get_endfield_gi_sat_clamp() const;
+	void set_endfield_char_shadow_pcss_radius(float p_radius);
+	float get_endfield_char_shadow_pcss_radius() const;
+	void set_endfield_char_shadow_bias(float p_bias);
+	float get_endfield_char_shadow_bias() const;
+	void set_endfield_capsule_shadow_intensity(float p_intensity);
+	float get_endfield_capsule_shadow_intensity() const;
+	void set_endfield_rain_intensity(float p_intensity);
+	float get_endfield_rain_intensity() const;
+	void set_endfield_wet_height(float p_height);
+	float get_endfield_wet_height() const;
+	void set_endfield_screen_rain_drops(float p_intensity);
+	float get_endfield_screen_rain_drops() const;
+	void set_endfield_highlight_sat_protect(float p_strength);
+	float get_endfield_highlight_sat_protect() const;
+	void set_endfield_sharpen_strength(float p_strength);
+	float get_endfield_sharpen_strength() const;
+
 	// Glow
 	void set_glow_enabled(bool p_enabled);
 	bool is_glow_enabled() const;
@@ -540,5 +587,6 @@ VARIANT_ENUM_CAST(Environment::LumenTracingMode)
 VARIANT_ENUM_CAST(Environment::LumenReflectionLightingMode)
 VARIANT_ENUM_CAST(Environment::LumenQuality)
 VARIANT_ENUM_CAST(Environment::LumenFinalGatherMethod)
+VARIANT_ENUM_CAST(Environment::EndFieldGIMode)
 VARIANT_ENUM_CAST(Environment::GlowBlendMode)
 VARIANT_ENUM_CAST(Environment::FogMode)

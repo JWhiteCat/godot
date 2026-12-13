@@ -608,6 +608,7 @@ void Environment::_update_sdfgi() {
 void Environment::set_lumen_gi_enabled(bool p_enabled) {
 	lumen_gi_enabled = p_enabled;
 	_update_lumen();
+	_update_endfield();
 }
 
 bool Environment::is_lumen_gi_enabled() const {
@@ -617,6 +618,7 @@ bool Environment::is_lumen_gi_enabled() const {
 void Environment::set_lumen_reflection_enabled(bool p_enabled) {
 	lumen_reflection_enabled = p_enabled;
 	_update_lumen();
+	_update_endfield();
 }
 
 bool Environment::is_lumen_reflection_enabled() const {
@@ -626,6 +628,7 @@ bool Environment::is_lumen_reflection_enabled() const {
 void Environment::set_lumen_tracing_mode(LumenTracingMode p_mode) {
 	lumen_tracing_mode = p_mode;
 	_update_lumen();
+	_update_endfield();
 }
 
 Environment::LumenTracingMode Environment::get_lumen_tracing_mode() const {
@@ -635,6 +638,7 @@ Environment::LumenTracingMode Environment::get_lumen_tracing_mode() const {
 void Environment::set_lumen_quality(LumenQuality p_quality) {
 	lumen_quality = p_quality;
 	_update_lumen();
+	_update_endfield();
 }
 
 Environment::LumenQuality Environment::get_lumen_quality() const {
@@ -644,6 +648,7 @@ Environment::LumenQuality Environment::get_lumen_quality() const {
 void Environment::set_lumen_final_gather_method(LumenFinalGatherMethod p_method) {
 	lumen_final_gather_method = p_method;
 	_update_lumen();
+	_update_endfield();
 }
 
 Environment::LumenFinalGatherMethod Environment::get_lumen_final_gather_method() const {
@@ -653,6 +658,7 @@ Environment::LumenFinalGatherMethod Environment::get_lumen_final_gather_method()
 void Environment::set_lumen_gi_energy(float p_energy) {
 	lumen_gi_energy = p_energy;
 	_update_lumen();
+	_update_endfield();
 }
 
 float Environment::get_lumen_gi_energy() const {
@@ -662,6 +668,7 @@ float Environment::get_lumen_gi_energy() const {
 void Environment::set_lumen_sky_light_enabled(bool p_enabled) {
 	lumen_sky_light_enabled = p_enabled;
 	_update_lumen();
+	_update_endfield();
 }
 
 bool Environment::is_lumen_sky_light_enabled() const {
@@ -671,6 +678,7 @@ bool Environment::is_lumen_sky_light_enabled() const {
 void Environment::set_lumen_short_range_ao_enabled(bool p_enabled) {
 	lumen_short_range_ao_enabled = p_enabled;
 	_update_lumen();
+	_update_endfield();
 }
 
 bool Environment::is_lumen_short_range_ao_enabled() const {
@@ -680,6 +688,7 @@ bool Environment::is_lumen_short_range_ao_enabled() const {
 void Environment::set_lumen_screen_traces_enabled(bool p_enabled) {
 	lumen_screen_traces_enabled = p_enabled;
 	_update_lumen();
+	_update_endfield();
 }
 
 bool Environment::is_lumen_screen_traces_enabled() const {
@@ -689,6 +698,7 @@ bool Environment::is_lumen_screen_traces_enabled() const {
 void Environment::set_lumen_radiosity_enabled(bool p_enabled) {
 	lumen_radiosity_enabled = p_enabled;
 	_update_lumen();
+	_update_endfield();
 }
 
 bool Environment::is_lumen_radiosity_enabled() const {
@@ -698,6 +708,7 @@ bool Environment::is_lumen_radiosity_enabled() const {
 void Environment::set_lumen_radiance_cache_enabled(bool p_enabled) {
 	lumen_radiance_cache_enabled = p_enabled;
 	_update_lumen();
+	_update_endfield();
 }
 
 bool Environment::is_lumen_radiance_cache_enabled() const {
@@ -707,6 +718,7 @@ bool Environment::is_lumen_radiance_cache_enabled() const {
 void Environment::set_lumen_reflection_lighting_mode(LumenReflectionLightingMode p_mode) {
 	lumen_reflection_lighting_mode = p_mode;
 	_update_lumen();
+	_update_endfield();
 }
 
 Environment::LumenReflectionLightingMode Environment::get_lumen_reflection_lighting_mode() const {
@@ -716,6 +728,7 @@ Environment::LumenReflectionLightingMode Environment::get_lumen_reflection_light
 void Environment::set_lumen_reflection_max_bounces(int p_bounces) {
 	lumen_reflection_max_bounces = CLAMP(p_bounces, 1, 8);
 	_update_lumen();
+	_update_endfield();
 }
 
 int Environment::get_lumen_reflection_max_bounces() const {
@@ -725,6 +738,7 @@ int Environment::get_lumen_reflection_max_bounces() const {
 void Environment::set_lumen_refraction_max_bounces(int p_bounces) {
 	lumen_refraction_max_bounces = CLAMP(p_bounces, 0, 8);
 	_update_lumen();
+	_update_endfield();
 }
 
 int Environment::get_lumen_refraction_max_bounces() const {
@@ -734,6 +748,7 @@ int Environment::get_lumen_refraction_max_bounces() const {
 void Environment::set_lumen_far_field_enabled(bool p_enabled) {
 	lumen_far_field_enabled = p_enabled;
 	_update_lumen();
+	_update_endfield();
 }
 
 bool Environment::is_lumen_far_field_enabled() const {
@@ -743,6 +758,7 @@ bool Environment::is_lumen_far_field_enabled() const {
 void Environment::set_lumen_heightfield_enabled(bool p_enabled) {
 	lumen_heightfield_enabled = p_enabled;
 	_update_lumen();
+	_update_endfield();
 }
 
 bool Environment::is_lumen_heightfield_enabled() const {
@@ -770,6 +786,136 @@ void Environment::_update_lumen() {
 			lumen_refraction_max_bounces,
 			lumen_far_field_enabled,
 			lumen_heightfield_enabled);
+}
+
+// EndField HGRP
+
+void Environment::set_endfield_enabled(bool p_enabled) {
+	endfield_enabled = p_enabled;
+	_update_endfield();
+}
+
+bool Environment::is_endfield_enabled() const {
+	return endfield_enabled;
+}
+
+void Environment::set_endfield_gi_mode(EndFieldGIMode p_mode) {
+	endfield_gi_mode = p_mode;
+	_update_endfield();
+}
+
+Environment::EndFieldGIMode Environment::get_endfield_gi_mode() const {
+	return endfield_gi_mode;
+}
+
+void Environment::set_endfield_studio_matcap(const Ref<Texture> &p_tex) {
+	endfield_studio_matcap = p_tex;
+	_update_endfield();
+}
+
+Ref<Texture> Environment::get_endfield_studio_matcap() const {
+	return endfield_studio_matcap;
+}
+
+void Environment::set_endfield_gi_sat_clamp(float p_clamp) {
+	endfield_gi_sat_clamp = CLAMP(p_clamp, 0.0f, 1.0f);
+	_update_endfield();
+}
+
+float Environment::get_endfield_gi_sat_clamp() const {
+	return endfield_gi_sat_clamp;
+}
+
+void Environment::set_endfield_char_shadow_pcss_radius(float p_radius) {
+	endfield_char_shadow_pcss_radius = MAX(0.0f, p_radius);
+	_update_endfield();
+}
+
+float Environment::get_endfield_char_shadow_pcss_radius() const {
+	return endfield_char_shadow_pcss_radius;
+}
+
+void Environment::set_endfield_char_shadow_bias(float p_bias) {
+	endfield_char_shadow_bias = MAX(0.0f, p_bias);
+	_update_endfield();
+}
+
+float Environment::get_endfield_char_shadow_bias() const {
+	return endfield_char_shadow_bias;
+}
+
+void Environment::set_endfield_capsule_shadow_intensity(float p_intensity) {
+	endfield_capsule_shadow_intensity = CLAMP(p_intensity, 0.0f, 2.0f);
+	_update_endfield();
+}
+
+float Environment::get_endfield_capsule_shadow_intensity() const {
+	return endfield_capsule_shadow_intensity;
+}
+
+void Environment::set_endfield_rain_intensity(float p_intensity) {
+	endfield_rain_intensity = CLAMP(p_intensity, 0.0f, 1.0f);
+	_update_endfield();
+}
+
+float Environment::get_endfield_rain_intensity() const {
+	return endfield_rain_intensity;
+}
+
+void Environment::set_endfield_wet_height(float p_height) {
+	endfield_wet_height = p_height;
+	_update_endfield();
+}
+
+float Environment::get_endfield_wet_height() const {
+	return endfield_wet_height;
+}
+
+void Environment::set_endfield_screen_rain_drops(float p_intensity) {
+	endfield_screen_rain_drops = CLAMP(p_intensity, 0.0f, 1.0f);
+	_update_endfield();
+}
+
+float Environment::get_endfield_screen_rain_drops() const {
+	return endfield_screen_rain_drops;
+}
+
+void Environment::set_endfield_highlight_sat_protect(float p_strength) {
+	endfield_highlight_sat_protect = CLAMP(p_strength, 0.0f, 2.0f);
+	_update_endfield();
+}
+
+float Environment::get_endfield_highlight_sat_protect() const {
+	return endfield_highlight_sat_protect;
+}
+
+void Environment::set_endfield_sharpen_strength(float p_strength) {
+	endfield_sharpen_strength = CLAMP(p_strength, 0.0f, 1.0f);
+	_update_endfield();
+}
+
+float Environment::get_endfield_sharpen_strength() const {
+	return endfield_sharpen_strength;
+}
+
+void Environment::_update_endfield() {
+	RID matcap_rid = endfield_studio_matcap.is_valid() ? endfield_studio_matcap->get_rid() : RID();
+	RS::get_singleton()->environment_set_endfield(
+			environment,
+			endfield_enabled,
+			int(endfield_gi_mode),
+			matcap_rid,
+			endfield_gi_sat_clamp,
+			endfield_char_shadow_pcss_radius,
+			endfield_char_shadow_bias,
+			endfield_capsule_shadow_intensity);
+	RS::get_singleton()->environment_set_endfield_weather(
+			environment,
+			endfield_rain_intensity,
+			endfield_wet_height,
+			endfield_screen_rain_drops,
+			endfield_highlight_sat_protect,
+			endfield_sharpen_strength);
 }
 
 // Glow
@@ -1480,7 +1626,7 @@ void Environment::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_tonemap_agx_contrast"), &Environment::get_tonemap_agx_contrast);
 
 	ADD_GROUP("Tonemap", "tonemap_");
-	ADD_PROPERTY(PropertyInfo(Variant::INT, "tonemap_mode", PROPERTY_HINT_ENUM, "Linear,Reinhard,Filmic,ACES,AgX"), "set_tonemapper", "get_tonemapper");
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "tonemap_mode", PROPERTY_HINT_ENUM, "Linear,Reinhard,Filmic,ACES,AgX,EndField"), "set_tonemapper", "get_tonemapper");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "tonemap_exposure", PROPERTY_HINT_RANGE, "0,4,0.01,or_greater"), "set_tonemap_exposure", "get_tonemap_exposure");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "tonemap_white", PROPERTY_HINT_RANGE, "1,16,0.01,or_greater"), "set_tonemap_white", "get_tonemap_white");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "tonemap_agx_white", PROPERTY_HINT_RANGE, "2,16.5,0.01,or_greater"), "set_tonemap_agx_white", "get_tonemap_agx_white");
@@ -1651,6 +1797,46 @@ void Environment::_bind_methods() {
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "lumen_refraction_max_bounces", PROPERTY_HINT_RANGE, "0,8,1"), "set_lumen_refraction_max_bounces", "get_lumen_refraction_max_bounces");
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "lumen_far_field_enabled"), "set_lumen_far_field_enabled", "is_lumen_far_field_enabled");
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "lumen_heightfield_enabled"), "set_lumen_heightfield_enabled", "is_lumen_heightfield_enabled");
+
+	// EndField HGRP
+	ClassDB::bind_method(D_METHOD("set_endfield_enabled", "enabled"), &Environment::set_endfield_enabled);
+	ClassDB::bind_method(D_METHOD("is_endfield_enabled"), &Environment::is_endfield_enabled);
+	ClassDB::bind_method(D_METHOD("set_endfield_gi_mode", "mode"), &Environment::set_endfield_gi_mode);
+	ClassDB::bind_method(D_METHOD("get_endfield_gi_mode"), &Environment::get_endfield_gi_mode);
+	ClassDB::bind_method(D_METHOD("set_endfield_studio_matcap", "texture"), &Environment::set_endfield_studio_matcap);
+	ClassDB::bind_method(D_METHOD("get_endfield_studio_matcap"), &Environment::get_endfield_studio_matcap);
+	ClassDB::bind_method(D_METHOD("set_endfield_gi_sat_clamp", "clamp"), &Environment::set_endfield_gi_sat_clamp);
+	ClassDB::bind_method(D_METHOD("get_endfield_gi_sat_clamp"), &Environment::get_endfield_gi_sat_clamp);
+	ClassDB::bind_method(D_METHOD("set_endfield_char_shadow_pcss_radius", "radius"), &Environment::set_endfield_char_shadow_pcss_radius);
+	ClassDB::bind_method(D_METHOD("get_endfield_char_shadow_pcss_radius"), &Environment::get_endfield_char_shadow_pcss_radius);
+	ClassDB::bind_method(D_METHOD("set_endfield_char_shadow_bias", "bias"), &Environment::set_endfield_char_shadow_bias);
+	ClassDB::bind_method(D_METHOD("get_endfield_char_shadow_bias"), &Environment::get_endfield_char_shadow_bias);
+	ClassDB::bind_method(D_METHOD("set_endfield_capsule_shadow_intensity", "intensity"), &Environment::set_endfield_capsule_shadow_intensity);
+	ClassDB::bind_method(D_METHOD("get_endfield_capsule_shadow_intensity"), &Environment::get_endfield_capsule_shadow_intensity);
+	ClassDB::bind_method(D_METHOD("set_endfield_rain_intensity", "intensity"), &Environment::set_endfield_rain_intensity);
+	ClassDB::bind_method(D_METHOD("get_endfield_rain_intensity"), &Environment::get_endfield_rain_intensity);
+	ClassDB::bind_method(D_METHOD("set_endfield_wet_height", "height"), &Environment::set_endfield_wet_height);
+	ClassDB::bind_method(D_METHOD("get_endfield_wet_height"), &Environment::get_endfield_wet_height);
+	ClassDB::bind_method(D_METHOD("set_endfield_screen_rain_drops", "intensity"), &Environment::set_endfield_screen_rain_drops);
+	ClassDB::bind_method(D_METHOD("get_endfield_screen_rain_drops"), &Environment::get_endfield_screen_rain_drops);
+	ClassDB::bind_method(D_METHOD("set_endfield_highlight_sat_protect", "strength"), &Environment::set_endfield_highlight_sat_protect);
+	ClassDB::bind_method(D_METHOD("get_endfield_highlight_sat_protect"), &Environment::get_endfield_highlight_sat_protect);
+	ClassDB::bind_method(D_METHOD("set_endfield_sharpen_strength", "strength"), &Environment::set_endfield_sharpen_strength);
+	ClassDB::bind_method(D_METHOD("get_endfield_sharpen_strength"), &Environment::get_endfield_sharpen_strength);
+
+	ADD_GROUP("EndField", "endfield_");
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "endfield_enabled", PROPERTY_HINT_GROUP_ENABLE), "set_endfield_enabled", "is_endfield_enabled");
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "endfield_gi_mode", PROPERTY_HINT_ENUM, "Scene Lumen/Irradiance GI,Studio Matcap GI"), "set_endfield_gi_mode", "get_endfield_gi_mode");
+	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "endfield_studio_matcap", PROPERTY_HINT_RESOURCE_TYPE, "Texture2D"), "set_endfield_studio_matcap", "get_endfield_studio_matcap");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "endfield_gi_sat_clamp", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_endfield_gi_sat_clamp", "get_endfield_gi_sat_clamp");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "endfield_char_shadow_pcss_radius", PROPERTY_HINT_RANGE, "0,0.02,0.0005"), "set_endfield_char_shadow_pcss_radius", "get_endfield_char_shadow_pcss_radius");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "endfield_char_shadow_bias", PROPERTY_HINT_RANGE, "0,0.02,0.0001"), "set_endfield_char_shadow_bias", "get_endfield_char_shadow_bias");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "endfield_capsule_shadow_intensity", PROPERTY_HINT_RANGE, "0,2,0.01"), "set_endfield_capsule_shadow_intensity", "get_endfield_capsule_shadow_intensity");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "endfield_rain_intensity", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_endfield_rain_intensity", "get_endfield_rain_intensity");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "endfield_wet_height", PROPERTY_HINT_RANGE, "-1000,1000,0.1"), "set_endfield_wet_height", "get_endfield_wet_height");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "endfield_screen_rain_drops", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_endfield_screen_rain_drops", "get_endfield_screen_rain_drops");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "endfield_highlight_sat_protect", PROPERTY_HINT_RANGE, "0,2,0.01"), "set_endfield_highlight_sat_protect", "get_endfield_highlight_sat_protect");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "endfield_sharpen_strength", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_endfield_sharpen_strength", "get_endfield_sharpen_strength");
 
 	// Glow
 
@@ -1841,6 +2027,7 @@ void Environment::_bind_methods() {
 	BIND_ENUM_CONSTANT(TONE_MAPPER_FILMIC);
 	BIND_ENUM_CONSTANT(TONE_MAPPER_ACES);
 	BIND_ENUM_CONSTANT(TONE_MAPPER_AGX);
+	BIND_ENUM_CONSTANT(TONE_MAPPER_ENDFIELD);
 
 	BIND_ENUM_CONSTANT(GLOW_BLEND_MODE_ADDITIVE);
 	BIND_ENUM_CONSTANT(GLOW_BLEND_MODE_SCREEN);
@@ -1871,6 +2058,9 @@ void Environment::_bind_methods() {
 	BIND_ENUM_CONSTANT(LUMEN_GATHER_SCREEN_PROBE);
 	BIND_ENUM_CONSTANT(LUMEN_GATHER_IRRADIANCE_FIELD);
 	BIND_ENUM_CONSTANT(LUMEN_GATHER_RESTIR);
+
+	BIND_ENUM_CONSTANT(ENDFIELD_GI_SCENE);
+	BIND_ENUM_CONSTANT(ENDFIELD_GI_STUDIO_MATCAP);
 }
 
 Environment::Environment() {
@@ -1894,6 +2084,7 @@ Environment::Environment() {
 	_update_ssil();
 	_update_sdfgi();
 	_update_lumen();
+	_update_endfield();
 	_update_glow();
 	_update_fog();
 	_update_adjustment();

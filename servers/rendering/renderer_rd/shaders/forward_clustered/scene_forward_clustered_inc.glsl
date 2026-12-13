@@ -413,7 +413,18 @@ layout(set = 1, binding = 12 + 9) uniform sampler SAMPLER_LINEAR_WITH_MIPMAPS_RE
 layout(set = 1, binding = 12 + 10) uniform sampler SAMPLER_NEAREST_WITH_MIPMAPS_ANISOTROPIC_REPEAT;
 layout(set = 1, binding = 12 + 11) uniform sampler SAMPLER_LINEAR_WITH_MIPMAPS_ANISOTROPIC_REPEAT;
 
+struct EndFieldData {
+	vec4 rain_wet_params; // x=rain_intensity, y=wet_height, z=highlight_sat_protect, w=sharpen_strength
+	vec4 gi_params; // x=gi_mode, y=gi_sat_clamp, z=capsule_intensity, w=endfield_enabled
+	vec4 char_positions[4]; // xyz = world pos, w = active
+};
+
 #ifdef MODE_RENDER_SDF
+
+const EndFieldData endfield_data = EndFieldData(
+		vec4(0.0, -1000.0, 1.0, 0.0),
+		vec4(0.0),
+		vec4[4](vec4(0.0), vec4(0.0), vec4(0.0), vec4(0.0)));
 
 layout(r16ui, set = 1, binding = 24) uniform restrict writeonly uimage3D albedo_volume_grid;
 layout(r32ui, set = 1, binding = 25) uniform restrict writeonly uimage3D emission_grid;
@@ -479,6 +490,20 @@ layout(set = 1, binding = 34) uniform texture2D ssil_buffer;
 layout(set = 1, binding = 35) uniform texture2D ssr_buffer;
 layout(set = 1, binding = 36) uniform texture2D ssr_mip_level_buffer;
 #endif // USE_MULTIVIEW
+
+#define ENDFIELD_PIPELINE_SUPPORTED
+layout(set = 1, binding = 37) uniform texture2D endfield_ss_shadow_tex;
+layout(set = 1, binding = 38) uniform texture2D endfield_capsule_ao_tex;
+layout(set = 1, binding = 39) uniform texture2D endfield_gbuffer_normal_tex;
+layout(set = 1, binding = 40) uniform utexture2D endfield_gbuffer_props_tex;
+layout(set = 1, binding = 41) uniform texture2D endfield_char_gi_tex;
+
+layout(set = 1, binding = 42, std140) uniform EndFieldDataBlock {
+	EndFieldData data;
+}
+endfield_data_block;
+
+#define endfield_data endfield_data_block.data
 
 #endif
 

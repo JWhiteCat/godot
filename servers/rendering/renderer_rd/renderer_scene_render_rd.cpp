@@ -1177,6 +1177,13 @@ void RendererSceneRenderRD::_render_buffers_debug_draw(const RenderDataRD *p_ren
 		}
 	}
 
+	if (debug_draw >= RSE::VIEWPORT_DEBUG_DRAW_ENDFIELD_GBUFFER_NORMAL && debug_draw <= RSE::VIEWPORT_DEBUG_DRAW_ENDFIELD_CHAR_GI) {
+		if (rb->get_view_count() == 1 && rb->has_texture(SNAME("endfield"), SNAME("debug_vis"))) {
+			const Size2i size = texture_storage->render_target_get_size(render_target);
+			copy_effects->copy_to_fb_rect(rb->get_texture_slice(SNAME("endfield"), SNAME("debug_vis"), 0, 0), texture_storage->render_target_get_rd_framebuffer(render_target), Rect2i(Point2i(), size), false, false, false, true, RID(), false, false);
+		}
+	}
+
 	if (debug_draw == RSE::VIEWPORT_DEBUG_DRAW_INTERNAL_BUFFER) {
 		Size2 rtsize = texture_storage->render_target_get_size(render_target);
 		copy_effects->copy_to_fb_rect(rb->get_internal_texture(), texture_storage->render_target_get_rd_framebuffer(render_target), Rect2(Vector2(), rtsize), false, false);
