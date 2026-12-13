@@ -230,7 +230,7 @@ def find_action_by_eid(actions, eid: int):
     return None
 
 
-def extract_draw_mesh(rd, ctrl, eid: int, part_name: str, is_overlay: bool = False) -> Dict[str, Any]:
+def extract_draw_mesh(rd, ctrl, eid: int, part_name: str, is_overlay: bool = False, is_deferred_prop: bool = False) -> Dict[str, Any]:
     ctrl.SetFrameEvent(eid, True)
     st = ctrl.GetPipelineState()
     vs_ref = st.GetShaderReflection(rd.ShaderStage.Vertex)
@@ -307,12 +307,19 @@ def extract_draw_mesh(rd, ctrl, eid: int, part_name: str, is_overlay: bool = Fal
     except Exception as e:
         print(f"  [warn] EID {eid} ({part_name}) smooth normal read skipped: {e}")
 
-    pos_sem = "TEXCOORD2" if is_overlay else "TEXCOORD1"
-    pos_ofs = offsets[pos_sem][0]
-    uv0_ofs = offsets["TEXCOORD0"][0]
-    uv1_ofs = offsets["TEXCOORD5"][0] if "TEXCOORD5" in offsets else None
-    nrm_ofs = offsets["TEXCOORD2"][0] if (not is_overlay and "TEXCOORD2" in offsets) else None
-    tan_ofs = offsets["TEXCOORD3"][0] if (not is_overlay and "TEXCOORD3" in offsets) else None
+    if is_deferred_prop:
+        pos_ofs = offsets["TEXCOORD0"][0]
+        uv0_ofs = offsets["TEXCOORD1"][0]
+        uv1_ofs = None
+        nrm_ofs = offsets["TEXCOORD5"][0] if "TEXCOORD5" in offsets else None
+        tan_ofs = offsets["TEXCOORD6"][0] if "TEXCOORD6" in offsets else None
+    else:
+        pos_sem = "TEXCOORD2" if is_overlay else "TEXCOORD1"
+        pos_ofs = offsets[pos_sem][0]
+        uv0_ofs = offsets["TEXCOORD0"][0]
+        uv1_ofs = offsets["TEXCOORD5"][0] if "TEXCOORD5" in offsets else None
+        nrm_ofs = offsets["TEXCOORD2"][0] if (not is_overlay and "TEXCOORD2" in offsets) else None
+        tan_ofs = offsets["TEXCOORD3"][0] if (not is_overlay and "TEXCOORD3" in offsets) else None
 
     positions = []
     normals = []
@@ -397,15 +404,19 @@ def extract_frame2697(rd, rdc_path: Path, out_dir: Path):
         {"name": "eye", "eid": 1203, "shader": "eye", "cull": "back"},
         {"name": "overlay_shadow_a", "eid": 1315, "shader": "overlay_shadow", "cull": "back", "is_overlay": True},
         {"name": "overlay_shadow_b", "eid": 1329, "shader": "overlay_shadow", "cull": "back", "is_overlay": True},
+        {"name": "prop_popsicle", "eid": 476, "shader": "prop_deferred", "cull": "back", "is_deferred_prop": True},
+        {"name": "cloth_05_trans", "eid": 1391, "shader": "cloth_trans", "cull": "disabled"},
+        {"name": "vfx_weapon_flame_a", "eid": 1426, "shader": "weapon_flame", "cull": "disabled", "is_deferred_prop": True},
+        {"name": "vfx_weapon_flame_b", "eid": 1435, "shader": "weapon_flame", "cull": "disabled", "is_deferred_prop": True},
     ]
 
     extracted_meshes = {}
     all_positions = []
     for p in parts:
         print(f"  Extracting mesh: {p['name']} (EID {p['eid']})")
-        m = extract_draw_mesh(rd, ctrl, p["eid"], p["name"], is_overlay=p.get("is_overlay", False))
+        m = extract_draw_mesh(rd, ctrl, p["eid"], p["name"], is_overlay=p.get("is_overlay", False), is_deferred_prop=p.get("is_deferred_prop", False))
         extracted_meshes[p["name"]] = m
-        if not p.get("is_overlay", False):
+        if p["shader"] not in ("overlay_shadow", "prop_deferred", "weapon_flame", "cloth_trans"):
             all_positions.extend(m["positions"])
 
     # Compute character bounding box center (X, Z) and feet height (min Y) in Unity world space

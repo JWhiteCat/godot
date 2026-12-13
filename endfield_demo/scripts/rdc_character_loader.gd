@@ -8,6 +8,7 @@ const EYE_SHADER = preload("res://shaders/character/endfield_character_eye.gdsha
 const CLOTH_SHADER = preload("res://shaders/character/endfield_character_cloth.gdshader")
 const OVERLAY_SHADOW_SHADER = preload("res://shaders/character/endfield_character_overlay_shadow.gdshader")
 const OUTLINE_SHADER = preload("res://shaders/character/endfield_character_outline.gdshader")
+const WEAPON_FLAME_SHADER = preload("res://shaders/character/endfield_weapon_flame.gdshader")
 
 static var _tex_cache: Dictionary = {}
 
@@ -127,7 +128,7 @@ static func build_character(extract_dir: String, slot_index: int = 0, tint_overr
 		mi.name = pname
 		mi.mesh = mesh
 		mi.layers = layer_mask
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED if String(p.get("cull", "back")) == "disabled" else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 
 		var ptex: Dictionary = p.get("textures", {})
 		var mat := ShaderMaterial.new()
@@ -268,12 +269,78 @@ static func build_character(extract_dir: String, slot_index: int = 0, tint_overr
 				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				overlay_nodes.append(mi)
 
+			"prop_deferred":
+				var pmat := StandardMaterial3D.new()
+				var rel_palb := String(ptex.get("texture0", {}).get("path", ""))
+				if rel_palb.is_empty():
+					rel_palb = _pick_tex_by_size(ptex, 1024, 1024, "SRGB")
+				var rel_pnrm := String(ptex.get("texture1", {}).get("path", ""))
+				albedo_tex = load_external_texture(extract_dir.path_join(rel_palb))
+				var pnrm_tex := load_external_texture(extract_dir.path_join(rel_pnrm))
+				if albedo_tex:
+					pmat.albedo_texture = albedo_tex
+				if pnrm_tex:
+					pmat.normal_enabled = true
+					pmat.normal_texture = pnrm_tex
+				pmat.albedo_color = Color(0.60, 0.67, 0.71)
+				pmat.roughness = 0.44
+				pmat.metallic = 0.02
+				mi.material_override = pmat
+				root.add_child(mi)
+				body_nodes.append(mi)
+				continue
+
+			"weapon_flame":
+				mat.shader = WEAPON_FLAME_SHADER
+				var f_tex := load_external_texture(extract_dir.path_join(String(ptex.get("texture0", {}).get("path", ""))))
+				var m_tex := load_external_texture(extract_dir.path_join(String(ptex.get("texture2", {}).get("path", ""))))
+				var n_tex := load_external_texture(extract_dir.path_join(String(ptex.get("texture3", {}).get("path", ""))))
+				if f_tex:
+					mat.set_shader_parameter("fire_tex", f_tex)
+				if m_tex:
+					mat.set_shader_parameter("mask_tex", m_tex)
+				if n_tex:
+					mat.set_shader_parameter("noise_tex", n_tex)
+				mat.set_shader_parameter("intensity", 3.2 if pname.ends_with("_a") else 3.8)
+				mat.render_priority = 10
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				mi.material_override = mat
+				root.add_child(mi)
+				overlay_nodes.append(mi)
+				continue
+
+			"cloth_trans":
+				var tmat := StandardMaterial3D.new()
+				var rel_talb := String(ptex.get("texture14", {}).get("path", ""))
+				if rel_talb.is_empty():
+					rel_talb = _pick_tex_by_size(ptex, 2048, 2048, "SRGB")
+				var rel_tnrm := String(ptex.get("texture16", {}).get("path", ""))
+				albedo_tex = load_external_texture(extract_dir.path_join(rel_talb))
+				var tnrm_tex := load_external_texture(extract_dir.path_join(rel_tnrm))
+				if albedo_tex:
+					tmat.albedo_texture = albedo_tex
+				if tnrm_tex:
+					tmat.normal_enabled = true
+					tmat.normal_texture = tnrm_tex
+				tmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+				tmat.cull_mode = BaseMaterial3D.CULL_DISABLED
+				tmat.albedo_color = Color(0.28, 0.18, 0.25, 0.68)
+				tmat.roughness = 0.60
+				tmat.metallic = 0.05
+				tmat.render_priority = 6
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				mi.material_override = tmat
+				root.add_child(mi)
+				body_nodes.append(mi)
+				continue
+
 			_: # cloth - bind exact Albedo/MetallicGloss/Normal slots (avoiding shared noise masks tex_139/tex_133)
 				mat.shader = CLOTH_SHADER
 				var rel_alb := ""
 				var rel_mg := ""
 				var rel_nrm := ""
 				var rel_emit := ""
+				var rel_flame_edge := ""
 				if pname == "cloth_02_coat":
 					rel_alb = String(ptex.get("texture11", {}).get("path", ""))
 					rel_mg = String(ptex.get("texture12", {}).get("path", ""))
@@ -284,6 +351,7 @@ static func build_character(extract_dir: String, slot_index: int = 0, tint_overr
 					rel_mg = String(ptex.get("texture11", {}).get("path", ""))
 					rel_nrm = String(ptex.get("texture12", {}).get("path", ""))
 					rel_emit = String(ptex.get("texture13", {}).get("path", ""))
+					rel_flame_edge = String(ptex.get("texture17", {}).get("path", ""))
 				if rel_alb.is_empty():
 					rel_alb = _pick_tex_by_size(ptex, 2048, 2048, "SRGB")
 				if rel_alb.is_empty():
@@ -293,6 +361,7 @@ static func build_character(extract_dir: String, slot_index: int = 0, tint_overr
 				var mg_tex := load_external_texture(extract_dir.path_join(rel_mg))
 				var nrm_tex := load_external_texture(extract_dir.path_join(rel_nrm))
 				var emit_tex := load_external_texture(extract_dir.path_join(rel_emit))
+				var flame_edge_tex := load_external_texture(extract_dir.path_join(rel_flame_edge))
 				if albedo_tex:
 					mat.set_shader_parameter("base_map", albedo_tex)
 				mat.set_shader_parameter("base_color", tint_override)
@@ -305,8 +374,12 @@ static func build_character(extract_dir: String, slot_index: int = 0, tint_overr
 				if emit_tex:
 					mat.set_shader_parameter("use_emission", true)
 					mat.set_shader_parameter("emission_map", emit_tex)
-					mat.set_shader_parameter("emission_color", Color(1.0, 0.92, 0.85))
-					mat.set_shader_parameter("emission_brightness", 2.8)
+					mat.set_shader_parameter("emission_color", Color(1.0, 0.78, 0.62))
+					mat.set_shader_parameter("emission_brightness", 1.15)
+				if flame_edge_tex:
+					mat.set_shader_parameter("use_flame_edge_mask", true)
+					mat.set_shader_parameter("flame_edge_map", flame_edge_tex)
+					mat.set_shader_parameter("flame_edge_brightness", 1.95 if pname == "cloth_03_acc_a" else 0.95)
 				if cloth_lut:
 					mat.set_shader_parameter("use_shadow_lut", true)
 					mat.set_shader_parameter("shadow_lut_tex", cloth_lut)

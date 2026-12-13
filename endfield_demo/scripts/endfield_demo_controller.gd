@@ -64,6 +64,7 @@ var _cam_yaw: float = 0.0
 var _cam_pitch: float = -0.1
 var _time_acc: float = 0.0
 var _auto_verify_dir: String = ""
+var _rdc_match_out: String = ""
 var _auto_verify_stage: int = -1
 var _auto_verify_wait: int = 0
 
@@ -76,7 +77,12 @@ func _ready() -> void:
 	_build_material_lab_scene()
 	_build_hud()
 	_switch_scene_mode(DemoSceneMode.STUDIO_SHOWCASE)
-	if not _auto_verify_dir.is_empty():
+	if not _rdc_match_out.is_empty():
+		_apply_exact_rdc_camera_and_light()
+		hud_panel.visible = false
+		_auto_verify_stage = 999
+		_auto_verify_wait = 16
+	elif not _auto_verify_dir.is_empty():
 		DirAccess.make_dir_recursive_absolute(_auto_verify_dir)
 		_auto_verify_stage = 0
 		_auto_verify_wait = 18
@@ -88,6 +94,22 @@ func _parse_cli_args() -> void:
 	for i in range(args.size()):
 		if args[i] == "--auto-verify" and i + 1 < args.size():
 			_auto_verify_dir = args[i + 1]
+		elif args[i] == "--rdc-match" and i + 1 < args.size():
+			_rdc_match_out = args[i + 1]
+
+func _apply_exact_rdc_camera_and_light() -> void:
+	# Exact camera transform & 20 deg FOV extracted from frame2697.rdc cb0[4..9]
+	camera.fov = 20.0
+	var bx := Vector3(0.999664, 0.0, 0.025912).normalized()
+	var by := Vector3(-0.001783, 0.997628, 0.068806).normalized()
+	var bz := Vector3(-0.025850, -0.068829, 0.997293).normalized()
+	camera.global_transform = Transform3D(Basis(bx, by, bz), Vector3(-0.161667, 1.052826, 3.849789))
+	# Exact directional key light direction extracted from frame2697.rdc cb3[0]
+	var ldir := Vector3(-0.02139, -0.642787, -0.765746).normalized()
+	sun_light.global_transform = Transform3D(Basis.looking_at(ldir, Vector3.UP), Vector3(0, 6, 0))
+	sun_light.light_color = Color(1.0, 0.99, 0.99)
+	sun_light.light_energy = 1.56
+	_submit_endfield_frame_data()
 
 func _get_extract_dir() -> String:
 	return ProjectSettings.globalize_path("res://rdc_extracted/frame2697")
@@ -472,9 +494,9 @@ func _switch_scene_mode(mode: int) -> void:
 		env.background_mode = Environment.BG_COLOR
 		env.background_color = Color(0.76, 0.78, 0.80)
 		env.endfield_gi_mode = Environment.ENDFIELD_GI_STUDIO_MATCAP
-		sun_light.light_energy = 1.65
-		light_yaw = 0.45
-		light_pitch = -0.35
+		sun_light.light_energy = 1.55
+		light_yaw = 0.08
+		light_pitch = -0.68
 		_set_camera_preset(0)
 	elif mode == DemoSceneMode.OPENWORLD_SQUAD:
 		studio_matcap_mode = false
@@ -536,9 +558,9 @@ func _apply_weather_state() -> void:
 	sky_mat.set_shader_parameter("storm_darken", 0.72 if rain_enabled else 0.0)
 
 func _submit_endfield_frame_data() -> void:
-	# Artist-controlled character shadow light direction (clamp elevation to suppress harsh noon face shadows!)
+	# Artist-controlled character shadow light direction (preserve steep studio beauty shadow under skirt/hair)
 	var sun_fwd := -sun_light.global_transform.basis.z.normalized()
-	var char_l_dir := Vector3(sun_fwd.x, clampf(sun_fwd.y, -0.58, -0.22), sun_fwd.z).normalized()
+	var char_l_dir := Vector3(sun_fwd.x, clampf(sun_fwd.y, -0.72, -0.22), sun_fwd.z).normalized()
 	var capsules := PackedVector4Array()
 	var positions := PackedVector3Array()
 
@@ -697,6 +719,12 @@ func _process_auto_verify() -> void:
 	var vp := get_viewport()
 	hud_panel.visible = false
 	var img := vp.get_texture().get_image()
+
+	if _auto_verify_stage == 999:
+		img.save_png(_rdc_match_out)
+		print("[EndFieldRdcMatch] Saved %s" % _rdc_match_out)
+		get_tree().quit(0)
+		return
 
 	var shots := [
 		["01_studio_final.png", func(): _switch_scene_mode(DemoSceneMode.STUDIO_SHOWCASE); vp.debug_draw = Viewport.DEBUG_DRAW_DISABLED; _set_camera_preset(0)],

@@ -25,14 +25,15 @@ void fragment() {
 	// With solid opaque hair writing depth everywhere except directly over brows/eyes (stencil bit4),
 	// reversed-Z depth_test_greater naturally restricts this pass ONLY to bangs physically in front of brows/eyes!
 	float raw_luma = ef_luma(tex.rgb);
-	vec3 lit_col = max(mix(vec3(raw_luma), tex.rgb, 1.35), vec3(0.0));
+	vec3 lit_col = max(mix(vec3(raw_luma), tex.rgb, 0.88) + vec3(0.0, 0.012, 0.014), vec3(0.0));
 	ALBEDO = lit_col;
 	ALPHA = clamp(bang_alpha, 0.0, 0.85);
-	ROUGHNESS = 0.45;
+	ROUGHNESS = 1.0;
 	METALLIC = 0.0;
-	vec3 sh_base = tex.rgb * 0.42;
-	v_shadow_albedo = max(mix(vec3(ef_luma(sh_base)), sh_base, 1.35), vec3(0.0));
-	EMISSION = lit_col * ENDFIELD_CHAR_GI * gi_intensity * 0.28;
+	SPECULAR = 0.0;
+	vec3 sh_base = lit_col * 0.44;
+	v_shadow_albedo = max(mix(vec3(ef_luma(sh_base)), sh_base, 1.05), vec3(0.0));
+	EMISSION = lit_col * ENDFIELD_CHAR_GI * gi_intensity * 0.32;
 }
 
 void light() {
@@ -41,5 +42,5 @@ void light() {
 	float ndotl = dot(N, L) * 0.5 + 0.5;
 	float sh = LIGHT_IS_DIRECTIONAL ? min(ATTENUATION, min(ENDFIELD_SS_SHADOW.r, ENDFIELD_SS_SHADOW.g)) : ATTENUATION;
 	vec3 diff_col = ef_eval_diffuse_ramp(ALBEDO, v_shadow_albedo, ndotl * mix(0.25, 1.0, sh), use_diff_ramp, diff_ramp_map);
-	DIFFUSE_LIGHT += diff_col * (LIGHT_COLOR * 0.31831) * 0.94;
+	DIFFUSE_LIGHT += diff_col * (LIGHT_COLOR * 0.31831) * 0.72;
 }

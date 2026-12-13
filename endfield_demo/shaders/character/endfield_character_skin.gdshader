@@ -103,8 +103,12 @@ void fragment() {
 
 	// Subtle wet skin specular IBL reflection boost
 	vec3 wet_ibl = ef_multiscatter_ibl(vec3(0.04), v_roughness_eff, ndotv, char_gi * 1.4) * v_wetness * 0.85;
-	// Luminous porcelain anime skin ambient fill exclusively from EndField Character GI
-	EMISSION = mix(col * char_gi * 0.36, sdf_rim_color.rgb * (col + 0.15), clamp(rim_falloff, 0.0, 0.25)) + wet_ibl;
+	// Modulate body GI by 64-tap character self-shadow + deep under-skirt ambient occlusion on upper thigh (y=0.55..0.95)
+	float skirt_ao = use_sdf_lightmap ? 1.0 : mix(0.10, 1.0, smoothstep(0.68, 1.06, v_world_pos.y));
+	float body_sh = use_sdf_lightmap ? 1.0 : min(ENDFIELD_SS_SHADOW.g, skirt_ao);
+	float body_gi_sh = use_sdf_lightmap ? 1.0 : mix(0.18, 1.0, body_sh);
+	vec3 gi_skin_albedo = use_sdf_lightmap ? col : mix(v_shadow_albedo, col, mix(0.12, 1.0, body_sh));
+	EMISSION = mix(gi_skin_albedo * char_gi * 0.30 * body_gi_sh, sdf_rim_color.rgb * (col + 0.12), clamp(rim_falloff, 0.0, 0.20)) + wet_ibl;
 }
 
 void light() {
@@ -120,10 +124,13 @@ void light() {
 		// Face FlatSHMask (sdf_mask.b) suppresses harsh nose/bang self-shadow on face core
 		float flat_sh = use_sdf_lightmap ? max(v_sdf_mask_val.b, 0.72) : 0.0;
 		char_sh = mix(char_sh, 1.0, flat_sh);
+		if (!use_sdf_lightmap) {
+			char_sh = min(char_sh, mix(0.08, 1.0, smoothstep(0.72, 1.05, v_world_pos.y)));
+		}
 		shadow_term = min(ATTENUATION, min(ENDFIELD_SS_SHADOW.r, char_sh));
 	}
 
-	float lit_factor = clamp(dot(N, L) * 0.45 + 0.58, 0.0, 1.0);
+	float lit_factor = clamp(dot(N, L) * 0.45 + 0.56, 0.0, 1.0);
 	float sdf_rim = 0.0;
 
 	if (use_sdf_lightmap && LIGHT_IS_DIRECTIONAL) {
@@ -148,10 +155,13 @@ void light() {
 		sdf_rim = sdf_sample.b * v_sdf_mask_val.r * clamp(1.0 - f_dot_l, 0.0, 1.0);
 	}
 
-	float shaded_t = lit_factor * mix(0.32, 1.0, shadow_term);
-	vec3 diff_col = ef_eval_diffuse_ramp(ALBEDO, v_shadow_albedo, shaded_t, use_diff_ramp, diff_ramp_map);
+	float sh_floor = use_sdf_lightmap ? 0.38 : 0.08;
+	float shaded_t = lit_factor * mix(sh_floor, 1.0, shadow_term);
+	vec3 diff_col = ef_eval_diffuse_ramp(ALBEDO * vec3(1.01, 0.95, 0.85), v_shadow_albedo, shaded_t, use_diff_ramp, diff_ramp_map);
+	// Under-skirt deep cavity occlusion attenuates direct bounce on upper thighs (y < 1.02)
+	float thigh_occ = use_sdf_lightmap ? 1.0 : mix(0.24, 1.0, smoothstep(0.68, 1.05, v_world_pos.y));
 	// Godot 4 LIGHT_COLOR already includes * PI, so divide by PI (0.31831) for physically accurate exposure!
-	vec3 direct_diff = diff_col * (LIGHT_COLOR * 0.31831) * (LIGHT_IS_DIRECTIONAL ? 0.92 : ATTENUATION * 0.95);
+	vec3 direct_diff = diff_col * thigh_occ * (LIGHT_COLOR * 0.31831) * (LIGHT_IS_DIRECTIONAL ? 0.82 : ATTENUATION * 0.82);
 
 	// GGX Specular + optional 2D SpecRamp + View-linked Face Highlight
 	float ndoth = max(dot(N, H), 0.0);

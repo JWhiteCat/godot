@@ -38,6 +38,9 @@ uniform bool use_emission = false;
 uniform sampler2D emission_map : source_color, filter_linear_mipmap, repeat_enable;
 uniform vec4 emission_color : source_color = vec4(0.0, 0.0, 0.0, 1.0);
 uniform float emission_brightness : hint_range(0.0, 16.0) = 1.0;
+uniform bool use_flame_edge_mask = false;
+uniform sampler2D flame_edge_map : filter_linear_mipmap, repeat_enable;
+uniform float flame_edge_brightness : hint_range(0.0, 16.0) = 3.8;
 
 group_uniforms Special_Iridescent_And_Pantyhose;
 uniform bool spec_ramp_iridescent_mode = false;
@@ -76,6 +79,7 @@ uniform float gi_intensity : hint_range(0.0, 2.0) = 0.65;
 uniform float highlight_sat_strength : hint_range(0.0, 2.0) = 0.75;
 
 varying vec3 v_world_pos;
+varying vec3 v_world_normal;
 varying vec3 v_shadow_albedo;
 varying vec3 v_tangent_view;
 varying vec3 v_binormal_view;
@@ -87,6 +91,7 @@ varying float v_wetness;
 
 void vertex() {
 	v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	v_world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }
 
 void fragment() {
@@ -185,12 +190,24 @@ void fragment() {
 	if (use_emission) {
 		emit_col = texture(emission_map, uv).rgb * emission_color.rgb * emission_brightness;
 	}
+	if (use_flame_edge_mask && uv.x < 0.90) {
+		float fm = texture(flame_edge_map, uv).r;
+		vec3 ember = mix(vec3(1.0, 0.16, 0.02), vec3(1.0, 0.60, 0.22), smoothstep(0.35, 0.92, fm));
+		emit_col += ember * pow(fm, 0.95) * flame_edge_brightness;
+	}
 	if (enable_character_vfx && vfx_intensity > 0.001) {
 		emit_col += vfx_fresnel_color.rgb * pow(1.0 - ndotv, vfx_fresnel_power) * vfx_intensity;
 	}
 
-	vec3 diff_gi = col * (1.0 - met * 0.85) * char_gi * 0.34 * mix(0.65, 1.0, ao_m);
-	EMISSION = diff_gi + env_spec * ao_m + emit_col + erosion_emit + parallax_add * 0.35;
+	// Crisp cool-white Studio right-edge grazing rim sheen (matches frame2697 right skirt & collar rim)
+	float right_rim_dir = smoothstep(0.22, 0.85, v_world_normal.x);
+	float right_rim = pow(1.0 - ndotv, 2.3) * right_rim_dir * mix(0.26, 0.68, sm) * ao_m;
+	vec3 studio_right_rim = vec3(0.90, 0.94, 1.0) * right_rim * char_gi * 1.15;
+
+	float gi_sh = mix(0.30, 1.0, ENDFIELD_SS_SHADOW.g);
+	vec3 gi_col = mix(v_shadow_albedo, col, mix(0.42, 1.0, ENDFIELD_SS_SHADOW.g));
+	vec3 diff_gi = gi_col * (1.0 - met * 0.85) * char_gi * 0.25 * mix(0.55, 1.0, ao_m) * gi_sh;
+	EMISSION = diff_gi + env_spec * ao_m * mix(0.55, 1.0, gi_sh) + studio_right_rim + emit_col + erosion_emit + parallax_add * 0.35;
 }
 
 void light() {
@@ -206,10 +223,10 @@ void light() {
 
 	// Diffuse: 3D Shadow LUT + Luminance-Preserving Diffuse Ramp
 	float ndotl_half = dot(N, L) * 0.5 + 0.5;
-	float shaded_t = ndotl_half * mix(0.32, 1.0, shadow_term) * mix(0.70, 1.0, v_ao_mask);
+	float shaded_t = ndotl_half * mix(0.18, 1.0, shadow_term) * mix(0.58, 1.0, v_ao_mask);
 	vec3 diff_col = ef_eval_diffuse_ramp(ALBEDO, v_shadow_albedo, shaded_t, use_diff_ramp, diff_ramp_map);
 	diff_col *= (1.0 - v_metallic_eff * 0.85);
-	DIFFUSE_LIGHT += ef_highlight_sat_protect(diff_col * (LIGHT_COLOR * 0.31831) * (LIGHT_IS_DIRECTIONAL ? 1.05 : ATTENUATION * 1.0), highlight_sat_strength);
+	DIFFUSE_LIGHT += ef_highlight_sat_protect(diff_col * (LIGHT_COLOR * 0.31831) * (LIGHT_IS_DIRECTIONAL ? 0.89 : ATTENUATION * 0.88), highlight_sat_strength);
 
 	// Specular: GGX * 2D Specular Ramp (with Iridescent NdotV^2 U remap!)
 	float ndoth = max(dot(N, H), 0.0);

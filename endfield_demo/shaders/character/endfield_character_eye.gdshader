@@ -80,10 +80,10 @@ void fragment() {
 		ROUGHNESS = 0.08;
 		SPECULAR = 1.0;
 
-		// Camera fill light guarantees bright lively glowing eyes without white clipping
+		// Camera fill light guarantees bright lively glowing eyes without washing out royal violet iris
 		vec3 cam_fill_dir = normalize(vec3(0.0, 0.25, 1.0));
 		float fill_l = clamp(dot(cornea_n_view, cam_fill_dir) * 0.5 + 0.5, 0.0, 1.0);
-		EMISSION = col * (ENDFIELD_CHAR_GI * gi_intensity * 0.45 + vec3(0.20 * fill_l)) + matcap_add * 0.55 + cornea_ibl * 0.5;
+		EMISSION = col * (ENDFIELD_CHAR_GI * gi_intensity * 0.12 + vec3(0.03 * fill_l)) + matcap_add * 0.16 + cornea_ibl * 0.14;
 	}
 }
 
@@ -97,12 +97,12 @@ void light() {
 	float ndotl = dot(N, L_horiz) * 0.5 + 0.5;
 	float sh = LIGHT_IS_DIRECTIONAL ? mix(0.65, 1.0, min(ATTENUATION, ENDFIELD_SS_SHADOW.r)) : ATTENUATION;
 	vec3 diff_col = ef_eval_diffuse_ramp(ALBEDO, v_shadow_albedo, ndotl * sh, use_diff_ramp, diff_ramp_map);
-	DIFFUSE_LIGHT += diff_col * (LIGHT_COLOR * 0.31831) * (LIGHT_IS_DIRECTIONAL ? 0.88 : ATTENUATION * 0.9);
+	DIFFUSE_LIGHT += diff_col * (LIGHT_COLOR * 0.31831) * (LIGHT_IS_DIRECTIONAL ? 0.44 : ATTENUATION * 0.58);
 
 	if (!is_brow) {
 		// Crisp cornea specular highlight (eyes only, never on brows!)
 		vec3 H = normalize(L_horiz + V);
-		float spec = pow(max(dot(N, H), 0.0), 96.0) * 0.42 * sh;
+		float spec = pow(max(dot(N, H), 0.0), 110.0) * 0.28 * sh;
 		SPECULAR_LIGHT += eye_highlight_color.rgb * spec * (LIGHT_COLOR * 0.31831);
 	}
 }

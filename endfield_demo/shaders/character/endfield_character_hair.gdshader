@@ -138,20 +138,21 @@ void fragment() {
 		v_line_mask = 0.5 + 0.5 * sin(UV.x * 240.0 + sin(UV.y * 12.0) * 2.0);
 	}
 
-	// Exact ps_hair_1015.txt saturation-boosted pure scarlet lit albedo & deep ruby shadow/crevice albedos
+	// Velvety EndField crimson-rose hair calibration matching frame2697_thumb.png [0.690, 0.229, 0.259]
+	// Avoid over-boosting saturation (which crushes G/B into neon fire-engine red).
 	float raw_luma = ef_luma(raw_col);
-	vec3 lit_col = max(mix(vec3(raw_luma), raw_col, 1.35), vec3(0.0));
-	lit_col *= mix(1.0 - 0.18 * line_intensity, 1.0 + 0.08 * line_intensity, v_line_mask);
+	vec3 lit_col = max(mix(vec3(raw_luma), raw_col, 0.91) + vec3(0.014, 0.010, 0.012), vec3(0.0));
+	lit_col *= mix(1.0 - 0.08 * line_intensity, 1.0 + 0.07 * line_intensity, v_line_mask);
 
-	vec3 sh_base = raw_col * 0.42;
+	vec3 sh_base = lit_col * 0.48;
 	float sh_luma = ef_luma(sh_base);
 	v_shadow_albedo = use_shadow_lut
-			? ef_eval_shadow_color(raw_col, true, shadow_lut_tex, 0.42, 1.35)
-			: max(mix(vec3(sh_luma), sh_base, 1.35), vec3(0.0));
+			? ef_eval_shadow_color(lit_col, true, shadow_lut_tex, 0.48, 1.06)
+			: max(mix(vec3(sh_luma), sh_base, 1.06), vec3(0.0));
 
-	vec3 deep_base = v_shadow_albedo * 0.48;
+	vec3 deep_base = v_shadow_albedo * 0.54;
 	float deep_luma = ef_luma(deep_base);
-	v_deep_shadow_albedo = max(mix(vec3(deep_luma), deep_base, 1.35), vec3(0.0));
+	v_deep_shadow_albedo = max(mix(vec3(deep_luma), deep_base, 1.05), vec3(0.0));
 
 	ALBEDO = lit_col;
 	// All hair specular is computed explicitly via Dual-Lobe Kajiya-Kay in light();
@@ -160,15 +161,15 @@ void fragment() {
 	METALLIC = 0.0;
 	SPECULAR = 0.0;
 
-	// Subtle scarlet-tinted depth rim + AO-sculpted Character GI fill (preserves deep ruby strand crevices!)
+	// Subtle soft rose-tinted depth rim + AO-sculpted Character GI fill
 	vec3 V = normalize(VIEW);
 	float ndotv = clamp(dot(n_diff_v, V), 0.0, 1.0);
-	float fresnel_rim = pow(1.0 - ndotv, 4.5) * 0.16;
-	float depth_rim = ENDFIELD_DEPTH_RIM * depth_rim_intensity;
+	float fresnel_rim = pow(1.0 - ndotv, 4.5) * 0.12;
+	float depth_rim = ENDFIELD_DEPTH_RIM * depth_rim_intensity * 0.65;
 	vec3 char_gi = ENDFIELD_CHAR_GI * gi_intensity;
-	vec3 gi_albedo = mix(v_deep_shadow_albedo, lit_col, mix(0.22, 1.0, mg_ao));
-	vec3 rim_total = depth_rim_color.rgb * (depth_rim + fresnel_rim) * lit_col * 0.55;
-	EMISSION = gi_albedo * char_gi * 0.28 + rim_total;
+	vec3 gi_albedo = mix(v_deep_shadow_albedo, lit_col, mix(0.34, 1.0, mg_ao));
+	vec3 rim_total = vec3(0.92, 0.48, 0.50) * (depth_rim + fresnel_rim) * 0.36;
+	EMISSION = gi_albedo * char_gi * 0.42 + rim_total;
 }
 
 void light() {
@@ -183,23 +184,23 @@ void light() {
 		shadow_term = min(ATTENUATION, min(ENDFIELD_SS_SHADOW.r, ENDFIELD_SS_SHADOW.g));
 	}
 
-	// Strand-sculpted diffuse: rich deep-ruby crevices + pure vivid scarlet lit strands (zero coral wash-out!)
+	// Strand-sculpted diffuse: velvety EndField crimson-rose without neon clipping
 	float ndotl = dot(N_diff, L) * 0.5 + 0.5;
 	float occ = min(v_ao_mask, shadow_term);
-	float shaded_t = clamp(ndotl * mix(0.18, 1.0, shadow_term) * mix(0.45, 1.0, v_ao_mask), 0.0, 1.0);
-	vec3 local_shadow = mix(v_deep_shadow_albedo, v_shadow_albedo, mix(0.20, 1.0, occ));
+	float shaded_t = clamp(ndotl * mix(0.28, 1.0, shadow_term) * mix(0.56, 1.0, v_ao_mask), 0.0, 1.0);
+	vec3 local_shadow = mix(v_deep_shadow_albedo, v_shadow_albedo, mix(0.30, 1.0, occ));
 	vec3 diff_col = ef_eval_diffuse_ramp(ALBEDO, local_shadow, shaded_t, use_diff_ramp, diff_ramp_map);
-	vec3 diff_contrib = diff_col * (LIGHT_COLOR * 0.31831) * (LIGHT_IS_DIRECTIONAL ? 0.94 : ATTENUATION * 0.90);
+	vec3 diff_contrib = diff_col * (LIGHT_COLOR * 0.31831) * (LIGHT_IS_DIRECTIONAL ? 0.87 : ATTENUATION * 0.82);
 
-	// Dual-Lobe Kajiya-Kay Anisotropic Angel Ring matching ps_hair_1015.txt (F0 = 0.04 * mg.g * 5.0 * 1.3!)
+	// Dual-Lobe Kajiya-Kay Anisotropic Angel Ring matching ps_hair_1015.txt (F0 = 0.04 * mg.g)
 	vec3 strand_t = normalize(mix(v_binormal_view, v_tangent_view, anisotropy_dir_x * 0.5));
-	float shift_noise = (v_line_mask - 0.5) * 0.18;
+	float shift_noise = (v_line_mask - 0.5) * 0.16;
 
-	// Primary Lobe T1: silky crisp pink-white angel-ring highlight scaled by true dielectric F0 (0.04 * 5.0)
+	// Primary Lobe T1: soft velvety rose-white angel-ring highlight
 	vec3 T1 = normalize(strand_t + N_spec * (anisotropy_shift_1 + shift_noise));
 	float t1_dot_h = dot(T1, H);
 	float sin_t1_h = sqrt(max(1.0 - t1_dot_h * t1_dot_h, 0.0001));
-	float kajiya_1 = pow(sin_t1_h, 200.0);
+	float kajiya_1 = pow(sin_t1_h, 140.0);
 
 	// Horizontal view attenuation pow(saturate(Nspec.xz . V.xz), EdgeFade)
 	float horiz_fade = pow(clamp(dot(normalize(N_spec.xz + vec2(1e-5)), normalize(V.xz + vec2(1e-5))), 0.0, 1.0), anisotropy_edge_fade);
@@ -209,25 +210,20 @@ void light() {
 	if (use_spec_ramp) {
 		float ramp_v = clamp((t1_dot_h > 0.0 ? 1.0 : 0.0) * horiz_fade * horiz_fade, 0.02, 0.98);
 		vec3 ramp_c = texture(spec_ramp_map, vec2(clamp(spec_u, 0.002, 0.998), ramp_v)).rgb;
-		lobe1_col = mix(ALBEDO * 1.8, vec3(1.0, 0.78, 0.80), 0.55) * ramp_c * spec_u * horiz_fade * (f0_hair * 9.0);
+		lobe1_col = vec3(1.0, 0.76, 0.78) * ramp_c * spec_u * horiz_fade * (f0_hair * 6.5);
 	} else {
-		lobe1_col = mix(ALBEDO, vec3(1.0), 0.55) * kajiya_1 * horiz_fade * (f0_hair * 7.0);
+		lobe1_col = mix(ALBEDO, vec3(1.0), 0.55) * kajiya_1 * horiz_fade * (f0_hair * 5.0);
 	}
 
-	// Secondary Lobe T2: pure vivid scarlet sheen weighted by hair_mg.a (matching cb5[25] = [0.409, 0, 0]!)
+	// Secondary Lobe T2: subtle rose-crimson secondary sheen weighted by hair_mg.a
 	vec3 T2 = normalize(strand_t + N_spec * (anisotropy_shift_2 - shift_noise * 0.5));
 	float t2_dot_h = dot(T2, H);
 	float sin_t2_h = sqrt(max(1.0 - t2_dot_h * t2_dot_h, 0.0001));
 	float kajiya_2 = pow(sin_t2_h, 64.0) * anisotropy_range_2 * horiz_fade;
-	vec3 lobe2_col = anisotropy_color_2.rgb * v_lobe2_mask * kajiya_2 * 0.38;
+	vec3 lobe2_col = mix(anisotropy_color_2.rgb, vec3(0.85, 0.28, 0.32), 0.5) * v_lobe2_mask * kajiya_2 * 0.24;
 
 	float ndotl_mask = smoothstep(-0.15, 0.28, dot(N_diff, L)) * mix(0.20, 1.0, shadow_term);
-	vec3 spec_total = (lobe1_col + lobe2_col) * anisotropy_intensity * (0.72 + 0.50 * v_line_mask) * ndotl_mask * (LIGHT_COLOR * 0.31831);
-
-	// EndField ps_hair_1015.txt lines 525..531: preserve rich scarlet chroma without salmon wash-out
-	float d_y = ef_luma(diff_contrib);
-	float sat_k = 1.0 + clamp(d_y - 0.18, 0.0, 0.5) * clamp(d_y - 0.18, 0.0, 0.5) * 1.4;
-	diff_contrib = max(mix(vec3(d_y), diff_contrib, sat_k), vec3(0.0));
+	vec3 spec_total = (lobe1_col + lobe2_col) * anisotropy_intensity * (0.75 + 0.40 * v_line_mask) * ndotl_mask * (LIGHT_COLOR * 0.31831);
 
 	DIFFUSE_LIGHT += diff_contrib;
 	SPECULAR_LIGHT += spec_total;
