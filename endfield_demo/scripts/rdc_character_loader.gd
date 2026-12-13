@@ -9,6 +9,7 @@ const CLOTH_SHADER = preload("res://shaders/character/endfield_character_cloth.g
 const OVERLAY_SHADOW_SHADER = preload("res://shaders/character/endfield_character_overlay_shadow.gdshader")
 const OUTLINE_SHADER = preload("res://shaders/character/endfield_character_outline.gdshader")
 const WEAPON_FLAME_SHADER = preload("res://shaders/character/endfield_weapon_flame.gdshader")
+const CLOTH_TRANS_SHADER = preload("res://shaders/character/endfield_character_cloth_trans.gdshader")
 
 static var _tex_cache: Dictionary = {}
 
@@ -97,6 +98,7 @@ static func build_character(extract_dir: String, slot_index: int = 0, tint_overr
 	var hair_ramp := load_external_texture(extract_dir.path_join(String(sem.get("hair_diff_ramp", ""))))
 	var hair_spec_ramp := load_external_texture(extract_dir.path_join(String(sem.get("hair_spec_ramp", ""))))
 	var eye_ramp := load_external_texture(extract_dir.path_join(String(sem.get("eye_diff_ramp", ""))))
+	var studio_cubemap := load_external_texture(extract_dir.path_join(String(sem.get("studio_env_cubemap", ""))))
 
 	var gltf_loaded_any := false
 	for p in parts:
@@ -282,8 +284,8 @@ static func build_character(extract_dir: String, slot_index: int = 0, tint_overr
 				if pnrm_tex:
 					pmat.normal_enabled = true
 					pmat.normal_texture = pnrm_tex
-				pmat.albedo_color = Color(0.60, 0.67, 0.71)
-				pmat.roughness = 0.44
+				pmat.albedo_color = Color(0.62, 0.66, 0.67)
+				pmat.roughness = 0.42
 				pmat.metallic = 0.02
 				mi.material_override = pmat
 				root.add_child(mi)
@@ -310,7 +312,8 @@ static func build_character(extract_dir: String, slot_index: int = 0, tint_overr
 				continue
 
 			"cloth_trans":
-				var tmat := StandardMaterial3D.new()
+				var tmat := ShaderMaterial.new()
+				tmat.shader = CLOTH_TRANS_SHADER
 				var rel_talb := String(ptex.get("texture14", {}).get("path", ""))
 				if rel_talb.is_empty():
 					rel_talb = _pick_tex_by_size(ptex, 2048, 2048, "SRGB")
@@ -318,15 +321,11 @@ static func build_character(extract_dir: String, slot_index: int = 0, tint_overr
 				albedo_tex = load_external_texture(extract_dir.path_join(rel_talb))
 				var tnrm_tex := load_external_texture(extract_dir.path_join(rel_tnrm))
 				if albedo_tex:
-					tmat.albedo_texture = albedo_tex
+					tmat.set_shader_parameter("base_map", albedo_tex)
 				if tnrm_tex:
-					tmat.normal_enabled = true
-					tmat.normal_texture = tnrm_tex
-				tmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-				tmat.cull_mode = BaseMaterial3D.CULL_DISABLED
-				tmat.albedo_color = Color(0.28, 0.18, 0.25, 0.68)
-				tmat.roughness = 0.60
-				tmat.metallic = 0.05
+					tmat.set_shader_parameter("use_bump_map", true)
+					tmat.set_shader_parameter("bump_map", tnrm_tex)
+				tmat.set_shader_parameter("tint_color", Color(0.22, 0.14, 0.20, 0.66))
 				tmat.render_priority = 6
 				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				mi.material_override = tmat
@@ -374,12 +373,18 @@ static func build_character(extract_dir: String, slot_index: int = 0, tint_overr
 				if emit_tex:
 					mat.set_shader_parameter("use_emission", true)
 					mat.set_shader_parameter("emission_map", emit_tex)
-					mat.set_shader_parameter("emission_color", Color(1.0, 0.78, 0.62))
-					mat.set_shader_parameter("emission_brightness", 1.15)
+					mat.set_shader_parameter("emission_color", Color(1.0, 0.90, 0.82))
+					mat.set_shader_parameter("emission_brightness", 1.3 if pname == "cloth_02_coat" else 2.8)
 				if flame_edge_tex:
 					mat.set_shader_parameter("use_flame_edge_mask", true)
 					mat.set_shader_parameter("flame_edge_map", flame_edge_tex)
-					mat.set_shader_parameter("flame_edge_brightness", 1.95 if pname == "cloth_03_acc_a" else 0.95)
+					mat.set_shader_parameter("flame_edge_brightness", 0.72)
+					# Exact cb5[20].w: 0.0 on cloth_03_acc_a (EID 981), 1.0 on cloth_04_acc_b (EID 996)
+					mat.set_shader_parameter("flame_edge_invert_fresnel", pname == "cloth_04_acc_b")
+				if studio_cubemap:
+					mat.set_shader_parameter("use_env_cubemap", true)
+					mat.set_shader_parameter("env_cubemap_equirect", studio_cubemap)
+					mat.set_shader_parameter("env_cubemap_intensity", 0.28)
 				if cloth_lut:
 					mat.set_shader_parameter("use_shadow_lut", true)
 					mat.set_shader_parameter("shadow_lut_tex", cloth_lut)
@@ -407,8 +412,12 @@ static func build_character(extract_dir: String, slot_index: int = 0, tint_overr
 			if albedo_tex:
 				omat.set_shader_parameter("base_map", albedo_tex)
 			omat.set_shader_parameter("base_color", tint_override)
-			omat.set_shader_parameter("outline_width", 0.22 if pshader == "face" else 0.36)
-			omat.set_shader_parameter("outline_offset_z", 0.30 if pshader == "face" else 0.14)
+			# Exact frame2697.rdc cb2[8] & cb5[8] per-part outline parameters:
+			# cloth/skin: width=0.6, sat=1.5; face/hair: width=0.5, sat=1.5/1.2; brightness=0.50
+			omat.set_shader_parameter("outline_width", 0.50 if pshader in ["face", "hair"] else 0.60)
+			omat.set_shader_parameter("outline_offset_z", 0.08 if pshader in ["face", "skin"] else 0.0)
+			omat.set_shader_parameter("outline_color_brightness", 0.50)
+			omat.set_shader_parameter("outline_color_saturation", 1.20 if pshader == "hair" else 1.50)
 			if pshader == "hair" and hair_ramp:
 				omat.set_shader_parameter("use_diff_ramp", true)
 				omat.set_shader_parameter("diff_ramp_map", hair_ramp)

@@ -99,16 +99,18 @@ func _parse_cli_args() -> void:
 
 func _apply_exact_rdc_camera_and_light() -> void:
 	# Exact camera transform & 20 deg FOV extracted from frame2697.rdc cb0[4..9]
+	# Includes exact (-0.0020, +0.0014) principal-point offset matching frame2697_thumb.png's (cx=2, cy=1) crop from 1368x768
 	camera.fov = 20.0
 	var bx := Vector3(0.999664, 0.0, 0.025912).normalized()
 	var by := Vector3(-0.001783, 0.997628, 0.068806).normalized()
 	var bz := Vector3(-0.025850, -0.068829, 0.997293).normalized()
-	camera.global_transform = Transform3D(Basis(bx, by, bz), Vector3(-0.161667, 1.052826, 3.849789))
-	# Exact directional key light direction extracted from frame2697.rdc cb3[0]
-	var ldir := Vector3(-0.02139, -0.642787, -0.765746).normalized()
+	camera.global_transform = Transform3D(Basis(bx, by, bz), Vector3(-0.163667, 1.054226, 3.849789))
+	# Exact Studio character override light direction from frame2697.rdc cb0[164] = (0.1689, 0.5299, 0.8311)
+	# (cb0[161].w == 1.0 overrides cb3[0] in Studio showcase! Unity L -> Godot -L = (+0.1689, -0.5299, -0.8311))
+	var ldir := Vector3(0.1689, -0.5299, -0.8311).normalized()
 	sun_light.global_transform = Transform3D(Basis.looking_at(ldir, Vector3.UP), Vector3(0, 6, 0))
 	sun_light.light_color = Color(1.0, 0.99, 0.99)
-	sun_light.light_energy = 1.56
+	sun_light.light_energy = 1.54
 	_submit_endfield_frame_data()
 
 func _get_extract_dir() -> String:
@@ -128,14 +130,40 @@ func _setup_environment() -> void:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.ambient_light_energy = 0.85
 
-	# Tonemap + Glow (EndField UberPost)
+	# Tonemap + Tight UberPost Glow + EndField Studio Filmic Color Grading Curve
+	# (Matches frame2697.rdc UberPost gentle shadow toe & soft anime highlight roll-off without double-lifting blacks)
 	env.tonemap_mode = Environment.TONE_MAPPER_ENDFIELD
-	env.tonemap_exposure = 1.05
+	env.tonemap_exposure = 1.06
+	env.adjustment_enabled = true
+	env.adjustment_brightness = 1.02
+	env.adjustment_contrast = 0.96
+	env.adjustment_saturation = 1.08
+	var cc_grad := Gradient.new()
+	cc_grad.offsets = PackedFloat32Array([0.0, 0.16, 0.48, 0.80, 1.0])
+	cc_grad.colors = PackedColorArray([
+		Color(0.022, 0.015, 0.022, 1.0),
+		Color(0.165, 0.150, 0.162, 1.0),
+		Color(0.495, 0.480, 0.488, 1.0),
+		Color(0.805, 0.798, 0.800, 1.0),
+		Color(0.990, 0.988, 0.990, 1.0),
+	])
+	var cc_tex := GradientTexture1D.new()
+	cc_tex.gradient = cc_grad
+	cc_tex.width = 256
+	env.adjustment_color_correction = cc_tex
 	env.glow_enabled = true
-	env.glow_intensity = 0.45
-	env.glow_strength = 0.95
-	env.glow_bloom = 0.12
-	env.glow_hdr_threshold = 1.15
+	env.glow_intensity = 0.16
+	env.glow_strength = 0.72
+	env.glow_bloom = 0.02
+	env.glow_hdr_threshold = 1.35
+	env.glow_hdr_luminance_cap = 4.2
+	env.set_glow_level(0, 1.0)
+	env.set_glow_level(1, 0.65)
+	env.set_glow_level(2, 0.25)
+	env.set_glow_level(3, 0.0)
+	env.set_glow_level(4, 0.0)
+	env.set_glow_level(5, 0.0)
+	env.set_glow_level(6, 0.0)
 
 	# Lumen GI + Reflections
 	env.lumen_gi_enabled = true
@@ -147,8 +175,8 @@ func _setup_environment() -> void:
 	env.endfield_enabled = true
 	env.endfield_gi_mode = Environment.ENDFIELD_GI_STUDIO_MATCAP
 	env.endfield_gi_sat_clamp = 0.45
-	env.endfield_char_shadow_pcss_radius = 0.004
-	env.endfield_char_shadow_bias = 0.0015
+	env.endfield_char_shadow_pcss_radius = 0.0035
+	env.endfield_char_shadow_bias = 0.00075
 	env.endfield_capsule_shadow_intensity = 0.85
 	env.endfield_highlight_sat_protect = 1.0
 	env.endfield_sharpen_strength = 0.15
@@ -247,6 +275,22 @@ func _build_studio_scene() -> void:
 	var char_root: Node3D = studio_char["root"]
 	char_root.rotation.y = PI
 	studio_root.add_child(char_root)
+
+	# Exact frame2697.rdc cb3[54..56]: Cool-white back-right-skirt Studio spot rim light
+	# Placed slightly behind right hip (z=-0.18) so it catches ONLY the grazing outer right black skirt & ribbon rim!
+	var skirt_rim_spot := SpotLight3D.new()
+	skirt_rim_spot.name = "StudioSkirtRimSpot_cb3_54"
+	skirt_rim_spot.position = Vector3(1.15, 1.24, -0.18)
+	skirt_rim_spot.look_at_from_position(Vector3(1.15, 1.24, -0.18), Vector3(0.24, 0.92, -0.02), Vector3.UP)
+	skirt_rim_spot.light_color = Color(0.86, 0.96, 1.0)
+	skirt_rim_spot.light_energy = 6.4
+	skirt_rim_spot.spot_range = 1.90
+	skirt_rim_spot.spot_attenuation = 1.20
+	skirt_rim_spot.spot_angle = 22.0
+	skirt_rim_spot.spot_angle_attenuation = 1.45
+	skirt_rim_spot.shadow_enabled = true
+	skirt_rim_spot.shadow_bias = 0.015
+	studio_root.add_child(skirt_rim_spot)
 
 func _build_openworld_scene() -> void:
 	openworld_root = Node3D.new()

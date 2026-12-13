@@ -230,7 +230,7 @@ def find_action_by_eid(actions, eid: int):
     return None
 
 
-def extract_draw_mesh(rd, ctrl, eid: int, part_name: str, is_overlay: bool = False, is_deferred_prop: bool = False) -> Dict[str, Any]:
+def extract_draw_mesh(rd, ctrl, eid: int, part_name: str, is_overlay: bool = False, is_deferred_prop: bool = False, outline_eid: Optional[int] = None) -> Dict[str, Any]:
     ctrl.SetFrameEvent(eid, True)
     st = ctrl.GetPipelineState()
     vs_ref = st.GetShaderReflection(rd.ShaderStage.Vertex)
@@ -266,46 +266,50 @@ def extract_draw_mesh(rd, ctrl, eid: int, part_name: str, is_overlay: bool = Fal
 
     v_raw = ctrl.GetBufferData(postvs.vertexResourceId, postvs.vertexByteOffset, max_vert * stride)
 
-    # Read smooth outline normal from IA TEXCOORD4 (or TEXCOORD2) if present (R8G8B8A8_SNORM)
+    # Read artist-baked tangent-space smooth outline normal from the Outline drawcall's IA TEXCOORD2 (R8G8B8A8_SNORM)
+    # Note: Main draws only bind TEXCOORD4 (prev-frame delta), NOT TEXCOORD2!
     ia_smooth = None
-    try:
-        v_inputs = st.GetVertexInputs()
-        vbs = st.GetVBuffers()
-        ib = st.GetIBuffer()
-        smooth_attr = None
-        for attr in v_inputs:
-            if attr.name in ("TEXCOORD4", "TEXCOORD2") and "SNORM" in attr.format.Name():
-                smooth_attr = attr
-                break
-        if smooth_attr is not None and smooth_attr.vertexBuffer < len(vbs):
-            vb = vbs[smooth_attr.vertexBuffer]
-            action = find_action_by_eid(ctrl.GetRootActions(), eid)
-            v_ofs = action.vertexOffset if action else 0
-            # Read IA indices to align with PostVS vertex indices
-            ia_idx_count = action.numIndices if action else nidx
-            ia_i_ofs = (action.indexOffset * ib.byteStride) if action else 0
-            ia_idx_raw = ctrl.GetBufferData(ib.resourceId, ib.byteOffset + ia_i_ofs, ia_idx_count * ib.byteStride)
-            ia_fmt = f"<{ia_idx_count}H" if ib.byteStride == 2 else f"<{ia_idx_count}I"
-            ia_indices = struct.unpack(ia_fmt, ia_idx_raw)
-            ia_min = min(ia_indices)
-            ia_max = max(ia_indices)
-            vb_start = vb.byteOffset + (ia_min + v_ofs) * vb.byteStride
-            vb_len = (ia_max - ia_min + 1) * vb.byteStride
-            vb_bytes = ctrl.GetBufferData(vb.resourceId, vb_start, vb_len)
+    if outline_eid is not None:
+        try:
+            ctrl.SetFrameEvent(outline_eid, True)
+            ost = ctrl.GetPipelineState()
+            v_inputs = ost.GetVertexInputs()
+            vbs = ost.GetVBuffers()
+            ib = ost.GetIBuffer()
+            smooth_attr = None
+            for attr in v_inputs:
+                if attr.name == "TEXCOORD2" and "SNORM" in attr.format.Name():
+                    smooth_attr = attr
+                    break
+            if smooth_attr is not None and smooth_attr.vertexBuffer < len(vbs):
+                vb = vbs[smooth_attr.vertexBuffer]
+                action = find_action_by_eid(ctrl.GetRootActions(), outline_eid)
+                v_ofs = action.vertexOffset if action else 0
+                ia_idx_count = action.numIndices if action else nidx
+                ia_i_ofs = (action.indexOffset * ib.byteStride) if action else 0
+                ia_idx_raw = ctrl.GetBufferData(ib.resourceId, ib.byteOffset + ia_i_ofs, ia_idx_count * ib.byteStride)
+                ia_fmt = f"<{ia_idx_count}H" if ib.byteStride == 2 else f"<{ia_idx_count}I"
+                ia_indices = struct.unpack(ia_fmt, ia_idx_raw)
+                ia_min = min(ia_indices)
+                ia_max = max(ia_indices)
+                vb_start = vb.byteOffset + (ia_min + v_ofs) * vb.byteStride
+                vb_len = (ia_max - ia_min + 1) * vb.byteStride
+                vb_bytes = ctrl.GetBufferData(vb.resourceId, vb_start, vb_len)
 
-            # Map PostVS vertex index -> IA vertex index via triangle stream correspondence
-            ia_smooth = [(0.0, 0.0, 1.0, 1.0)] * max_vert
-            if len(ia_indices) == len(raw_indices):
-                for pv_idx, ia_v in zip(raw_indices, ia_indices):
-                    base = (ia_v - ia_min) * vb.byteStride + smooth_attr.byteOffset
-                    if base + 4 <= len(vb_bytes):
-                        sx = decode_snorm8(vb_bytes[base + 0])
-                        sy = decode_snorm8(vb_bytes[base + 1])
-                        sz = math.sqrt(max(0.0, 1.0 - min(1.0, sx * sx + sy * sy)))
-                        sw = decode_snorm8(vb_bytes[base + 3])
-                        ia_smooth[pv_idx] = (sx, sy, sz, sw)
-    except Exception as e:
-        print(f"  [warn] EID {eid} ({part_name}) smooth normal read skipped: {e}")
+                ia_smooth = [(0.0, 0.0, 1.0, 1.0)] * max_vert
+                if len(ia_indices) == len(raw_indices):
+                    for pv_idx, ia_v in zip(raw_indices, ia_indices):
+                        base = (ia_v - ia_min) * vb.byteStride + smooth_attr.byteOffset
+                        if base + 4 <= len(vb_bytes):
+                            sx = decode_snorm8(vb_bytes[base + 0])
+                            sy = decode_snorm8(vb_bytes[base + 1])
+                            sz = math.sqrt(max(0.0, 1.0 - min(1.0, sx * sx + sy * sy)))
+                            sw = decode_snorm8(vb_bytes[base + 3])
+                            ia_smooth[pv_idx] = (sx, sy, sz, sw)
+            ctrl.SetFrameEvent(eid, True)
+        except Exception as e:
+            print(f"  [warn] EID {eid} ({part_name}) outline TEXCOORD2 read skipped: {e}")
+            ctrl.SetFrameEvent(eid, True)
 
     if is_deferred_prop:
         pos_ofs = offsets["TEXCOORD0"][0]
@@ -317,7 +321,9 @@ def extract_draw_mesh(rd, ctrl, eid: int, part_name: str, is_overlay: bool = Fal
         pos_sem = "TEXCOORD2" if is_overlay else "TEXCOORD1"
         pos_ofs = offsets[pos_sem][0]
         uv0_ofs = offsets["TEXCOORD0"][0]
-        uv1_ofs = offsets["TEXCOORD5"][0] if "TEXCOORD5" in offsets else None
+        # In EndField character shaders (cloth_03/cloth_04 EID 981/996), UV1 (TEXCOORD1) is output as
+        # TEXCOORD5 (reg=0, mask=0b1100, compCount=2 -> v0.zw in PS)!
+        uv1_ofs = offsets["TEXCOORD5"][0] if ("TEXCOORD5" in offsets and offsets["TEXCOORD5"][1] == 2) else None
         nrm_ofs = offsets["TEXCOORD2"][0] if (not is_overlay and "TEXCOORD2" in offsets) else None
         tan_ofs = offsets["TEXCOORD3"][0] if (not is_overlay and "TEXCOORD3" in offsets) else None
 
@@ -393,13 +399,13 @@ def extract_frame2697(rd, rdc_path: Path, out_dir: Path):
 
     # Known verified draw call mapping for frame2697.rdc (Laevatain studio showcase)
     parts = [
-        {"name": "cloth_01_dress", "eid": 907, "shader": "cloth", "cull": "disabled"},
-        {"name": "skin_body", "eid": 926, "shader": "skin", "cull": "back"},
-        {"name": "face", "eid": 944, "shader": "face", "cull": "back"},
-        {"name": "cloth_02_coat", "eid": 963, "shader": "cloth", "cull": "disabled"},
-        {"name": "cloth_03_acc_a", "eid": 981, "shader": "cloth", "cull": "disabled"},
-        {"name": "cloth_04_acc_b", "eid": 996, "shader": "cloth", "cull": "disabled"},
-        {"name": "hair", "eid": 1015, "shader": "hair", "cull": "back"},
+        {"name": "cloth_01_dress", "eid": 907, "outline_eid": 1076, "shader": "cloth", "cull": "disabled"},
+        {"name": "skin_body", "eid": 926, "outline_eid": 1094, "shader": "skin", "cull": "back"},
+        {"name": "face", "eid": 944, "outline_eid": 1112, "shader": "face", "cull": "back"},
+        {"name": "cloth_02_coat", "eid": 963, "outline_eid": 1131, "shader": "cloth", "cull": "disabled"},
+        {"name": "cloth_03_acc_a", "eid": 981, "outline_eid": 1149, "shader": "cloth", "cull": "disabled"},
+        {"name": "cloth_04_acc_b", "eid": 996, "outline_eid": 1164, "shader": "cloth", "cull": "disabled"},
+        {"name": "hair", "eid": 1015, "outline_eid": 1225, "shader": "hair", "cull": "back"},
         {"name": "brow", "eid": 1184, "shader": "brow", "cull": "back"},
         {"name": "eye", "eid": 1203, "shader": "eye", "cull": "back"},
         {"name": "overlay_shadow_a", "eid": 1315, "shader": "overlay_shadow", "cull": "back", "is_overlay": True},
@@ -413,8 +419,13 @@ def extract_frame2697(rd, rdc_path: Path, out_dir: Path):
     extracted_meshes = {}
     all_positions = []
     for p in parts:
-        print(f"  Extracting mesh: {p['name']} (EID {p['eid']})")
-        m = extract_draw_mesh(rd, ctrl, p["eid"], p["name"], is_overlay=p.get("is_overlay", False), is_deferred_prop=p.get("is_deferred_prop", False))
+        print(f"  Extracting mesh: {p['name']} (EID {p['eid']}, outline={p.get('outline_eid')})")
+        m = extract_draw_mesh(
+            rd, ctrl, p["eid"], p["name"],
+            is_overlay=p.get("is_overlay", False),
+            is_deferred_prop=p.get("is_deferred_prop", False),
+            outline_eid=p.get("outline_eid"),
+        )
         extracted_meshes[p["name"]] = m
         if p["shader"] not in ("overlay_shadow", "prop_deferred", "weapon_flame", "cloth_trans"):
             all_positions.extend(m["positions"])
@@ -567,9 +578,66 @@ def extract_frame2697(rd, rdc_path: Path, out_dir: Path):
         if save_texture_png(rd, ctrl, om_end[0].resource, out_png):
             ref_outputs["10_final_frame"] = "ref_passes/10_final_frame.png"
 
+    # Extract Studio Reflection Cubemap tex_13101 (128x128x6 BC6_UFLOAT) -> 6 faces -> equirectangular panorama
+    cubemap_equirect_rel = ""
+    cube_tid = None
+    for tid, t in tex_map.items():
+        if int(tid) == 13101 and t.cubemap:
+            cube_tid = tid
+            break
+    if cube_tid is not None:
+        face_paths = []
+        ok_all = True
+        for fi in range(6):
+            fp = textures_dir / f"cube_13101_face{fi}.png"
+            ts = rd.TextureSave()
+            ts.resourceId = cube_tid
+            ts.destType = rd.FileType.PNG
+            ts.mip = 0
+            ts.slice.sliceIndex = fi
+            ts.alpha = rd.AlphaMapping.Discard
+            if ctrl.SaveTexture(ts, str(fp)) == rd.ResultCode.Succeeded:
+                face_paths.append(str(fp))
+            else:
+                ok_all = False
+        if ok_all and len(face_paths) == 6:
+            equi_path = textures_dir / "studio_env_cubemap_equirect.png"
+            cube_conv = (
+                "import sys, math, numpy as np; from PIL import Image\n"
+                "faces = [np.array(Image.open(p).convert('RGB'), dtype=np.float32)/255.0 for p in sys.argv[1:7]]\n"
+                "W, H = 512, 256\n"
+                "u = (np.arange(W, dtype=np.float32) + 0.5) / W * 2.0 * math.pi - math.pi\n"
+                "v = (np.arange(H, dtype=np.float32) + 0.5) / H * math.pi\n"
+                "uu, vv = np.meshgrid(u, v)\n"
+                "dx = np.sin(vv) * np.sin(uu); dy = np.cos(vv); dz = np.sin(vv) * np.cos(uu)\n"
+                "ax, ay, az = np.abs(dx), np.abs(dy), np.abs(dz)\n"
+                "out = np.zeros((H, W, 3), dtype=np.float32)\n"
+                "S = faces[0].shape[0]\n"
+                "def samp(fidx, sc, tc, ma):\n"
+                "    fu = np.clip((sc / np.maximum(ma, 1e-6) * 0.5 + 0.5) * (S - 1), 0, S - 1).astype(np.int32)\n"
+                "    fv = np.clip((tc / np.maximum(ma, 1e-6) * 0.5 + 0.5) * (S - 1), 0, S - 1).astype(np.int32)\n"
+                "    return faces[fidx][fv, fu]\n"
+                "m0 = (ax >= ay) & (ax >= az) & (dx > 0); out[m0] = samp(0, -dz, -dy, ax)[m0]\n"
+                "m1 = (ax >= ay) & (ax >= az) & (dx <= 0); out[m1] = samp(1, dz, -dy, ax)[m1]\n"
+                "m2 = (ay > ax) & (ay >= az) & (dy > 0); out[m2] = samp(2, dx, dz, ay)[m2]\n"
+                "m3 = (ay > ax) & (ay >= az) & (dy <= 0); out[m3] = samp(3, dx, -dz, ay)[m3]\n"
+                "m4 = (az > ax) & (az > ay) & (dz > 0); out[m4] = samp(4, dx, -dy, az)[m4]\n"
+                "m5 = (az > ax) & (az > ay) & (dz <= 0); out[m5] = samp(5, -dx, -dy, az)[m5]\n"
+                "# Linear BC6 PNG -> IEC sRGB so Godot :source_color restores exact HDR cubemap\n"
+                "srgb = np.where(out <= 0.0031308, out * 12.92, 1.055 * np.power(np.clip(out, 1e-7, 1.0), 1.0/2.4) - 0.055)\n"
+                "Image.fromarray((np.clip(srgb, 0, 1) * 255 + 0.5).astype(np.uint8)).save(sys.argv[7])\n"
+            )
+            try:
+                subprocess.run(["py", "-3.14", "-c", cube_conv, *face_paths, str(equi_path)], check=True)
+                cubemap_equirect_rel = "textures/studio_env_cubemap_equirect.png"
+                print(f"==> Extracted Studio reflection cubemap tex_13101 -> {equi_path}")
+            except Exception as e:
+                print(f"  [warn] Cubemap equirect stitch failed: {e}")
+
     # Save semantic texture lookup table (by verified resource IDs for frame2697)
     semantic_textures = {
         "studio_env_matcap": saved_tex_cache.get(20930, ""),
+        "studio_env_cubemap": cubemap_equirect_rel,
         "skin_shadow_3dlut": saved_tex_cache.get(21241, ""),
         "skin_diff_ramp": saved_tex_cache.get(12423, ""),
         "cloth_shadow_3dlut": saved_tex_cache.get(21291, ""),

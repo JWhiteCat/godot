@@ -104,10 +104,10 @@ void fragment() {
 	// Subtle wet skin specular IBL reflection boost
 	vec3 wet_ibl = ef_multiscatter_ibl(vec3(0.04), v_roughness_eff, ndotv, char_gi * 1.4) * v_wetness * 0.85;
 	// Modulate body GI by 64-tap character self-shadow + deep under-skirt ambient occlusion on upper thigh (y=0.55..0.95)
-	float skirt_ao = use_sdf_lightmap ? 1.0 : mix(0.10, 1.0, smoothstep(0.68, 1.06, v_world_pos.y));
+	float skirt_ao = use_sdf_lightmap ? 1.0 : mix(0.06, 1.0, smoothstep(0.70, 1.06, v_world_pos.y));
 	float body_sh = use_sdf_lightmap ? 1.0 : min(ENDFIELD_SS_SHADOW.g, skirt_ao);
-	float body_gi_sh = use_sdf_lightmap ? 1.0 : mix(0.18, 1.0, body_sh);
-	vec3 gi_skin_albedo = use_sdf_lightmap ? col : mix(v_shadow_albedo, col, mix(0.12, 1.0, body_sh));
+	float body_gi_sh = use_sdf_lightmap ? 1.0 : mix(0.14, 1.0, body_sh);
+	vec3 gi_skin_albedo = use_sdf_lightmap ? col : mix(v_shadow_albedo, col, mix(0.10, 1.0, body_sh));
 	EMISSION = mix(gi_skin_albedo * char_gi * 0.30 * body_gi_sh, sdf_rim_color.rgb * (col + 0.12), clamp(rim_falloff, 0.0, 0.20)) + wet_ibl;
 }
 
@@ -157,11 +157,14 @@ void light() {
 
 	float sh_floor = use_sdf_lightmap ? 0.38 : 0.08;
 	float shaded_t = lit_factor * mix(sh_floor, 1.0, shadow_term);
-	vec3 diff_col = ef_eval_diffuse_ramp(ALBEDO * vec3(1.01, 0.95, 0.85), v_shadow_albedo, shaded_t, use_diff_ramp, diff_ramp_map);
+	vec3 diff_col = ef_eval_diffuse_ramp(ALBEDO * vec3(0.98, 0.96, 0.77), v_shadow_albedo, shaded_t, use_diff_ramp, diff_ramp_map);
 	// Under-skirt deep cavity occlusion attenuates direct bounce on upper thighs (y < 1.02)
-	float thigh_occ = use_sdf_lightmap ? 1.0 : mix(0.24, 1.0, smoothstep(0.68, 1.05, v_world_pos.y));
+	float thigh_occ = use_sdf_lightmap ? 1.0 : mix(0.10, 1.0, smoothstep(0.72, 1.06, v_world_pos.y));
 	// Godot 4 LIGHT_COLOR already includes * PI, so divide by PI (0.31831) for physically accurate exposure!
-	vec3 direct_diff = diff_col * thigh_occ * (LIGHT_COLOR * 0.31831) * (LIGHT_IS_DIRECTIONAL ? 0.82 : ATTENUATION * 0.82);
+	float loc_ndotl = max(dot(N, L), 0.0);
+	vec3 direct_diff = LIGHT_IS_DIRECTIONAL
+			? (diff_col * thigh_occ * (LIGHT_COLOR * 0.31831) * 0.76)
+			: (ALBEDO * loc_ndotl * thigh_occ * (LIGHT_COLOR * 0.31831) * ATTENUATION * 0.74);
 
 	// GGX Specular + optional 2D SpecRamp + View-linked Face Highlight
 	float ndoth = max(dot(N, H), 0.0);

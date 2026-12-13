@@ -141,7 +141,7 @@ void fragment() {
 	// Velvety EndField crimson-rose hair calibration matching frame2697_thumb.png [0.690, 0.229, 0.259]
 	// Avoid over-boosting saturation (which crushes G/B into neon fire-engine red).
 	float raw_luma = ef_luma(raw_col);
-	vec3 lit_col = max(mix(vec3(raw_luma), raw_col, 0.91) + vec3(0.014, 0.010, 0.012), vec3(0.0));
+	vec3 lit_col = max(mix(vec3(raw_luma), raw_col, 0.84) + vec3(0.004, 0.012, 0.014), vec3(0.0));
 	lit_col *= mix(1.0 - 0.08 * line_intensity, 1.0 + 0.07 * line_intensity, v_line_mask);
 
 	vec3 sh_base = lit_col * 0.48;
@@ -190,7 +190,9 @@ void light() {
 	float shaded_t = clamp(ndotl * mix(0.28, 1.0, shadow_term) * mix(0.56, 1.0, v_ao_mask), 0.0, 1.0);
 	vec3 local_shadow = mix(v_deep_shadow_albedo, v_shadow_albedo, mix(0.30, 1.0, occ));
 	vec3 diff_col = ef_eval_diffuse_ramp(ALBEDO, local_shadow, shaded_t, use_diff_ramp, diff_ramp_map);
-	vec3 diff_contrib = diff_col * (LIGHT_COLOR * 0.31831) * (LIGHT_IS_DIRECTIONAL ? 0.87 : ATTENUATION * 0.82);
+	vec3 diff_contrib = LIGHT_IS_DIRECTIONAL
+			? (diff_col * (LIGHT_COLOR * 0.31831) * 0.78)
+			: (ALBEDO * max(dot(N_diff, L), 0.0) * (LIGHT_COLOR * 0.31831) * ATTENUATION * 0.78);
 
 	// Dual-Lobe Kajiya-Kay Anisotropic Angel Ring matching ps_hair_1015.txt (F0 = 0.04 * mg.g)
 	vec3 strand_t = normalize(mix(v_binormal_view, v_tangent_view, anisotropy_dir_x * 0.5));
